@@ -13,7 +13,11 @@ bark = (1.08, 0.981, 0.83)
 
 def solid_wood(p):
     x, y, z = p
-    return abs(x) < 14.31 and -13.5 < z < 13.16 and y < 14.8
+    return y < 14.8 and (
+        (abs(x) < 14.31 and -13.5 < z < 13.16)
+        or (-14.25 < x < -3.92 and -23.66 < z < 19.06)
+        or (13 < x < 23 and -13.3 < z < -3.81)
+    )
 
 
 def sweep(knots, sectors, steps, root=False):

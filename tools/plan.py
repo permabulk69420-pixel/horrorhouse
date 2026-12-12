@@ -42,10 +42,10 @@ for x in (303, 1297):
     rect(x, 77, 397, 1, "#7f735d")
     rect(x, 77, 9, 9, brass, 45)
 rect(800, 584, 1, 786, "#364650")
-scale = 25
+scale = 18
 for up, cx in enumerate((409, 1191)):
     label(cx, 165, ["GROUND FLOOR", "UPPER FLOOR"][up], 20, brass, 5)
-    emit(f'<g transform="translate({cx} 591) scale({scale})">')
+    emit(f'<g transform="translate({cx - 79} 626) scale({scale})">')
     # Draw the collision footprints at a slice just above the floor.
     for layer in ["slab", "fixture", "wall", "window", "door"]:
         for key, shapes in data["bodies"].items():
@@ -88,23 +88,29 @@ for up, cx in enumerate((409, 1191)):
             rect(0, 12.66 + i * 0.32, 3.89, 0.32, "#293c46", 0, "#9a937d", 0.026)
     emit("</g>")
     for x, z, title in [
-        (-9, -2.2, ["Library", "Bath"][up]),
-        (9, -2.2, ["Kitchen", "Study"][up]),
+        (-10.45, -20.2, ["Study", "Twins"][up]),
+        (-10.45, -15.2, ["Billiards", "Fern"][up]),
+        (-5.98, -21.8, ["WC", "Bath"][up]),
+        (17.95, -6.6, ["Scullery", "Rose"][up]),
+        (20.26, -11, ["Pantry", "Bath"][up]),
+        (-9, 14.12, ["Music", "Sitting"][up]),
+        (-9, -5.4 if up else -2.2, ["Library", "Bath"][up]),
+        (9, -2.2, ["Kitchen", "Gold room"][up]),
         (-9, 1.55, ["Parlour", "Blue room"][up]),
         (9, 8.4, ["Dining room", "Nursery"][up]),
-        (-4.6, -11.18, ["Garden walk", "Long gallery"][up]),
+        (-3.16, -11.18, ["Garden walk", "Long gallery"][up]),
         (0, 6.52, ["Entry hall", "Gallery"][up]),
     ]:
-        X, Y = cx + x * scale, 591 + z * scale
-        rect(X, Y, len(title) * 9 + 31, 26, paper)
-        label(X, Y + 6, title, 16)
+        X, Y = cx - 79 + x * scale, 626 + z * scale
+        rect(X, Y, len(title) * 7.7 + 14, 22, paper)
+        label(X, Y + 5, title, 14)
     if not up:
-        label(cx, 869, "Porch", 16)
-        label(cx, 969, "D R I V E", 13, brass, 2)
+        label(cx - 79, 825, "Porch", 16)
+        label(cx - 79, 926, "D R I V E", 13, brass, 2)
     else:
         label(cx, 949, "5 m", 14, ink)
         for i in range(5):
-            rect(cx - 50 + 25 * i, 921, 25, 5, brass if i % 2 == 0 else ink)
+            rect(cx - 36 + 18 * i, 921, 18, 5, brass if i % 2 == 0 else ink)
 for i, (color, title) in enumerate(
     [(ink, "Walls"), (glass, "Windows"), (brass, "Doors"), (furniture, "Furnishings and rails")]
 ):

@@ -45,7 +45,7 @@ extern "C" void illuminate(int count, V *pts, int nl, Lamp *lights, int ns,
     float y = (i + .5f) / 256 - 1, r = sqrtf(1 - y * y), a = i * 2.39996323f;
     sphere.push_back({r * cosf(a), y, r * sinf(a)});
   }
-  const V moon = V{-.52f, .62f, .78f}.unit();
+  const V moon = V{.133f, .639f, -.936f}.unit();
 #pragma omp parallel for schedule(dynamic, 512)
   for (int i = 0; i < ns; i++) {
     V n = samples[i].n, p = samples[i].pos + n * .009f;
@@ -66,15 +66,15 @@ extern "C" void illuminate(int count, V *pts, int nl, Lamp *lights, int ns,
     }
     ao /= steps;
     sky /= steps;
-    V light = V{.016f, .023f, .042f} * (.08f + .92f * ao) +
-              V{.067f, .12f, .185f} * sky;
+    V light = V{.00032f, .00061f, .00112f} * (.08f + .92f * ao) +
+              V{.003f, .007f, .016f} * sky;
     float sun = moon.dot(n);
     if (sun > 0) {
       int vis = 0;
       for (int k = 0; k < quality; k++)
         if (!blocked(p, moon + random() * .012f, 55))
           vis++;
-      light = light + V{.28f, .53f, .91f} * (sun * vis / quality);
+      light = light + V{.052f,.112f,.216f} * (sun * vis / quality);
     }
     for (int j = 0; j < nl; j++) {
       Lamp l = lights[j];
@@ -98,7 +98,8 @@ extern "C" void illuminate(int count, V *pts, int nl, Lamp *lights, int ns,
       float focus = std::clamp(.12f + diff.y / d, 0.f, 1.f);
       float cone = 1 - l.downlight * (1 - focus * focus);
       // Keep a little bounce at the edge of the direct pool, fading faster in deep shadow.
-      float fill = (.039f + .05f * cos) * ao * fall;
+      // Limit bounce to visible sources. No light through the partition behind a lamp.
+      float fill = (.012f + .009f * cos) * ao * fall * (vis / quality);
       light = light + l.color * (fall * fall * cone *
                                  (std::max(0.f, cos) * vis / quality + fill) /
                                  (.48f + d2));

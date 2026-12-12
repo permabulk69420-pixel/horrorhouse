@@ -14,6 +14,7 @@ var spawn: Transform3D
 
 func _ready() -> void:
     spawn = transform
+    right.button_pressed.connect(_button_pressed)
     if DisplayServer.get_name() != "headless" and not "--script" in OS.get_cmdline_args():
         for source in [%Timbers, %Hearth, %Escapement]:
             source.play()
@@ -33,9 +34,15 @@ func _request_refresh(xr: OpenXRInterface) -> void:
             xr.display_refresh_rate = hz
             break
 
+func _button_pressed(button: String) -> void:
+    if button == "ax_button":
+        $Origin/Head/Beam.visible = not $Origin/Head/Beam.visible
+
 func _unhandled_input(event: InputEvent) -> void:
     if immersive:
         return
+    if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_F:
+        _button_pressed("ax_button")
     if event.is_action_pressed("ui_cancel"):
         Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
     elif event is InputEventMouseButton and event.pressed:

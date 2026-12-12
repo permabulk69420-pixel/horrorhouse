@@ -13,8 +13,8 @@ from geo import add, length, mul, sub
 from PIL import Image
 
 SIZE = 4096
-DENSITY = int(os.getenv("DENSITY", 29))
-quality = int(os.getenv("QUALITY", 18))
+DENSITY = int(os.getenv("DENSITY", 24))
+quality = int(os.getenv("QUALITY", 10))
 start = time.time()
 
 
@@ -84,7 +84,7 @@ def write():
                 if len(points) == 4:
                     indices.extend([base, base + 3, base + 2])
                 use = False
-                if len(points) == 4 and density and mat not in ("glow", "glass", "pane"):
+                if len(points) == 4 and density and mat not in ("glow", "glass", "pane", "twig"):
                     w, h = sample(points, norms)
                     if w * h > 0.128 and min(w, h) > 0.095:
                         a, b = (max(2, ceil(k * DENSITY * density)) for k in (w, h))
@@ -93,7 +93,7 @@ def write():
                 center = mul(tuple(map(sum, zip(*points))), 1 / len(points))
                 for p, n, tex in zip(points, norms, uv):
                     verts.append((*p, *n, *tex, 0.0, 0.0, *tint, 1.0 if use else 0.0))
-                    if not use and mat not in ("glow", "glass", "pane"):
+                    if not use and mat not in ("glow", "glass", "pane", "twig"):
                         samples.append((*add(p, mul(sub(center, p), 0.016)), *n))
                         references.append(count)
                     count += 1

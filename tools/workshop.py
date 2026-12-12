@@ -479,5 +479,74 @@ with asset("table"):
         14,
     )
     post("oak", walnut, 0, 0, 0, [(0.65, 0.34), (0.678, 0.364), (0.709, 0.41), (0.736, 0.406)], 30)
+# Less formal rooms use a spindle double and a narrow iron bedstead.
+for name, width, timber in [("spindle", 1.74, True), ("ironbed", 1.14, False)]:
+    with asset(name):
+        finish_mat = "oak" if timber else "steel"
+        tint = walnut if timber else black
+        for x in (-width * 0.5, width * 0.5):
+            block(finish_mat, tint, (x, 0.324, 0), (0.052, 0.154, 2.016), 0.013)
+            for z in (-1.014, 1.014):
+                h = 1.37 if z < 0 else 0.819
+                post(
+                    finish_mat,
+                    tint,
+                    x,
+                    0,
+                    z,
+                    [
+                        (0, 0.043),
+                        (0.067, 0.053),
+                        (0.143, 0.038),
+                        (0.393, 0.042),
+                        (0.436, 0.049),
+                        (0.489, 0.032),
+                        (h - 0.132, 0.028),
+                        (h - 0.088, 0.044),
+                        (h, 0.037),
+                    ],
+                )
+                ball("steel", gold, (x, h + 0.033, z), (0.061, 0.061, 0.061))
+        for z in (-1.014, 1.014):
+            h = 1.31 if z < 0 else 0.776
+            arch = [
+                (width * (i / 12 - 0.5), h + (0.163 if z < 0 else 0.089) * sin(pi * i / 12), z, 0.037)
+                for i in range(13)
+            ]
+            sweep(finish_mat, tint, arch)
+            block(finish_mat, tint, (0, 0.464, z), (width, 0.083, 0.068), 0.018)
+            for i in range(1, 12):
+                x, y, _, _ = arch[i]
+                post(
+                    finish_mat,
+                    tint,
+                    x,
+                    0,
+                    z,
+                    [
+                        (0.46, 0.016),
+                        (0.59, 0.018),
+                        (0.6, 0.026),
+                        (0.65, 0.019),
+                        (y - 0.045, 0.015),
+                        (y, 0.021),
+                    ],
+                    10,
+                )
+        block("cloth", linen, (0, 0.439, 0), (width - 0.021, 0.232, 1.986), 0.091)
+        for s in [-1, 1] if timber else [0]:
+            ball("ivory", linen, (width * 0.248 * s, 0.633, -0.683), (0.392, 0.124, 0.249), 20)
+        block("cloth", velvet, (0, 0.549, 0.314), (width + 0.063, 0.152, 1.407), 0.074)
+        block("ivory", linen, (0, 0.631, -0.302), (width + 0.057, 0.051, 0.173), 0.022)
+        for s in (-1, 1):
+            for i in range(12):
+                block(
+                    "cloth",
+                    velvet,
+                    (s * (width / 2 + 0.016), 0.423 + 0.022 * cos(i * 3), -0.307 + i * 0.113),
+                    (0.064, 0.329, 0.137),
+                    0.032,
+                )
+
 Path("tools/cache").mkdir(exist_ok=True)
 Path("tools/cache/props.json").write_text(json.dumps(lib))

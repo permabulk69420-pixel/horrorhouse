@@ -169,7 +169,7 @@ def window(w, curtain=False):
     with local(casts=False):
         picture("pane", 0, 1.8, 0, w, 2.006)
     # Cold window light. Leave real openings to see the grounds from indoors.
-    lamp((0, 1.98, -0.346), 2.89, 3.92, (0.207, 0.448, 1.0), 0.38, 0)
+    # Light is traced through the glazing from outside, including the shadow of each muntin.
     if curtain:
         drape(w)
 
@@ -246,16 +246,18 @@ def deck(x, z, w, d, t="floor", ceiling=True):
         plane("ivory", (x, 3.4, z), (w, 0, 0), (0, 0, d), (0.72, 0.728, 0.692))
 
 
-def tower(up):
+def tower(up, room=None):
+    if room is None:
+        room = 3 + 5 * up
     a = 3.15
     b = a * math.tan(pi / 8)
     for j in range(-2, 3):
         x, z = 9 + a * sin(j * pi / 4), 9 + a * cos(j * pi / 4)
         dx, dz = b * cos(j * pi / 4), -b * sin(j * pi / 4)
         if abs(j) == 2:
-            wall(x, 9 + b if j == 2 else 9, x, 9 if j == 2 else 9 + b, 3 + 5 * up)
+            wall(x, 9 + b if j == 2 else 9, x, 9 if j == 2 else 9 + b, room)
         else:
-            wall(x - dx, z - dz, x + dx, z + dz, 3 + 5 * up, -1, [(0, 1.72, "w")])
+            wall(x - dx, z - dz, x + dx, z + dz, room, -1, [(0, 1.72, "w")])
     deck(9, 9 + b / 2, a * 2, b)
     deck(9, 9 + (a + b) / 2, b * 2, a - b)
     for s in (-1, 1):
@@ -303,35 +305,46 @@ def structure():
                     q + a,
                     [(-side * 0.65, 1.43, "d")] if up else [(-side * 0.95, 2.84, "a")],
                 )
-                wall(x, -4.5 + x, x, -4.5 - x, q, q + a + 1, [(side * 0.68, 1.45, "d")])
+                wall(
+                    x,
+                    -4.5 + x,
+                    x,
+                    -4.5 - x,
+                    q,
+                    q + a + 1,
+                    [] if up and side < 0 else [(side * 0.68, 1.45, "d")],
+                )
         with local(y=H * up, name=["Parlour", "BlueRoom"][up]):
             deck(-9, 6, 9, 12)
-            wall(-13.5, 12, -4.5, 12, 1 + q, -1, [(-2.44, 1.96, "c"), (0, 1.51, "w"), (2.44, 1.96, "c")])
+            wall(-13.5, 12, -4.5, 12, 1 + q, 1 + q, [(0, 3.72, "a")])
             wall(-4.5, 12, -4.5, 9, 1 + q)
             wall(-13.5, 0, -13.5, 12, 1 + q, -1, [(-3.55, 1.97, "c"), (3.55, 1.97, "c")])
             wall(-13.5, 0, -4.5, 0, 2 + q, 1 + q, [(2.27, 1.45, "d")])
         with local(y=H * up, name=["Library", "Bath"][up]):
             deck(-9, -4.5, 9, 9, "tile" if up else "floor")
             wall(-13.5, -9, -13.5, 0, 2 + q, -1, [(-1.571, 1.72, "w"), (1.2, 1.89, "w")])
-            wall(-4.5, -9, -13.5, -9, 2 + q, q, [(1.7, 1.45, "d")])
+            wall(-4.5, -9, -13.5, -9, 2 + q, q, [] if up else [(1.7, 1.45, "d")])
         with local(y=H * up, name=["Dining", "Nursery"][up]):
             deck(9, 4.5, 9, 9)
             tower(up)
             wall(4.5, 9, 5.85, 9, 3 + q)
             wall(12.15, 9, 13.5, 9, 3 + q)
             wall(13.5, 9, 13.5, 0, 3 + q, -1, [(-2, 1.82, "c"), (1.84, 1.82, "c")])
-            wall(4.5, 0, 13.5, 0, 4 + q, 3 + q, [(-2.48, 1.45, "d")])
-        with local(y=H * up, name=["Kitchen", "Study"][up]):
+            wall(4.5, 0, 13.5, 0, 4 + q, 3 + q, [] if up else [(-2.48, 1.45, "d")])
+        with local(y=H * up, name=["Kitchen", "GoldRoom"][up]):
             deck(9, -4.5, 9, 9, "floor" if up else "tile")
-            wall(13.5, 0, 13.5, -9, 4 + q, -1, [(-2.02, 1.81, "w"), (1.6, 1.86, "w")])
-            wall(13.5, -9, 4.5, -9, 4 + q, q, [(-1.7, 1.45, "d")])
+            wall(13.5, 0, 13.5, -4.5, 4 + q, -1, [(0.12, 1.86, "w")])
+            wall(13.5, -4.5, 13.5, -9, 4 + q, 4 + q, [] if up else [(0.54, 1.47, "a")])
+            wall(13.5, -9, 4.5, -9, 4 + q, q, [] if up else [(-1.7, 1.45, "d")])
         with local(y=H * up, name=["GardenWalk", "LongGallery"][up]):
             deck(0, -10.8, 27, 3.6, "floor" if up else "tile")
-            windows = [(i * 3, 1.71, "w") for i in range(-4, 5) if i]
-            windows.append((0, 1.81, "w" if up else "d"))
-            wall(13.5, -12.6, -13.5, -12.6, q, -1, windows)
+            # The garden gallery turns into the north wing and continues east to the service court.
+            wall(-4.5, -12.6, -13.5, -12.6, q, 1 + q, [(-3, 2.03, "a")])
+            windows = [(4.5 - i * 3, 1.71, "w") for i in range(-1, 5) if i]
+            windows.append((4.5, 1.81, "w" if up else "d"))
+            wall(13.5, -12.6, -4.5, -12.6, q, -1, windows)
             wall(-13.5, -12.6, -13.5, -9, q, -1, [(0, 1.56, "w")])
-            wall(13.5, -9, 13.5, -12.6, q, -1, [(0, 1.56, "w")])
+            wall(13.5, -9, 13.5, -12.6, q, q, [(0.16, 2.29, "a")])
 
 
 def newel(x, y, z):
@@ -497,15 +510,16 @@ def porch():
         trim(0.5, 3.002, 10.61, 9.98, 0.075, 3.24, (0.536, 0.56, 0.545))
         picture("sign", 0, 2.766, 9.229, 1.48, 0.37)
         for x in (-1.186, 1.186):
-            lantern(x, 1.93, 9.397)
+            lantern(x, 1.93, 9.397, x > 0)
         with local(z=-12.6, yaw=pi):
             lantern(1.23, 1.95, 0.391)
 
 
-def lantern(x, y, z):
+def lantern(x, y, z, lit=True):
     with local(x, y, z, casts=False):
-        sconce()
-        lamp((0, 0.02, 0.038), 4.72, 4.25, (1, 0.382, 0.109), 0.145, 0.85, 0.39)
+        sconce(lit)
+        if lit:
+            lamp((0, 0.02, 0.038), 2.47, 3.54, (1, 0.382, 0.109), 0.145, 0.85, 0.39)
 
 
 def gable(x, y, z, w, height, depth):
@@ -570,7 +584,8 @@ def gable(x, y, z, w, height, depth):
 
 def roof():
     with local(y=7.2, name="Slate"):
-        gable(-9, 0, 12, 9, 4.64, 24.6)
+        gable(-9, 0, 15.2, 9, 5.1, 38.2)
+        gable(17.9, 0, -4.5, 8.8, 3.76, 8.1)
         # Main ridge runs across the house. The tower pierces the east eave.
         for s in (-1, 1):
             beam("roof", (3.21, -0.118, -1.8 + s * 11.19), (3.21, 4.32, -1.8), 21.36, 0.22)

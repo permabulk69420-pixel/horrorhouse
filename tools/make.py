@@ -15,8 +15,8 @@ from rooms import (
     library,
     nursery,
     parlour,
-    study,
 )
+from wings import wings
 
 g.library = json.load(open("tools/cache/props.json"))
 structure()
@@ -31,7 +31,7 @@ kitchen()
 blue_room()
 bath()
 nursery()
-study()
+wings()
 chandelier(0, 4.72, 1.56, 2.28)
 chandelier(9, 2.303, 4.46, 1.097)
 grounds()

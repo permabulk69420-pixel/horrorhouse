@@ -2,6 +2,7 @@
 
 from math import cos, pi, sin
 
+import geo as g
 from craft import (
     china_plate,
     flatware,
@@ -97,7 +98,7 @@ def candle(x, y, z, h=0.213, lit=True):
         )
         taper(0, 0.188, 0, h, lit)
         if lit:
-            lamp((0, 0.234 + h, 0), 1.93, 3.52, (1, 0.379, 0.091), 0.06, 0.392)
+            lamp((0, 0.234 + h, 0), 1.31, 2.56, (1, 0.379, 0.091), 0.06, 0.392)
 
 
 linen = (0.922, 0.816, 0.622)
@@ -116,12 +117,13 @@ def petals(x, y, z):
             rod("cloth", p, add(p, d), 0.013, R.choice([wine, bone, wine]), 0.028, 5)
 
 
-def light_table(x, y, z, lit=True):
+def light_table(x, y, z, lit=True, powered=False):
     prop("table", x, y, z)
     if lit:
         with local(casts=False):
-            model("lamp", x, y + 0.736, z)
-        lamp((x, y + 1.179, z), 8.4, 4.84, (1, 0.446, 0.171), 0.175, 0.884, 0.42)
+            model("lamp", x, y + 0.736, z, overrides=None if powered else {"glow": (0.051, 0.032, 0.019)})
+        if powered:
+            lamp((x, y + 1.179, z), 4.2, 3.85, (1, 0.446, 0.171), 0.175, 0.884, 0.42)
     else:
         petals(x, y + 0.74, z)
 
@@ -232,7 +234,7 @@ def desk(x, z, yaw=0):
         join(0, 0.787, 0, 1.876, 0.078, 0.794)
         collision((0, 0.77, 0), (1.889, 0.127, 0.782))
         volumes(-0.619, 0.831, -0.057, 4)
-        candle(0.685, 0.828, -0.148)
+        candle(0.685, 0.828, -0.148, lit=g.zone in ("Study", "Library"))
         for j in range(5):
             with local(
                 R.uniform(-0.257, 0.341), 0.835 + 0.002 * j, R.uniform(-0.123, 0.173), R.uniform(-0.42, 0.42)
@@ -328,13 +330,13 @@ def fireplace():
 def hall():
     with local(name="Gallery"):
         frame(0, 5.533, -8.885, 1.884, 2.328, 0)
-        lamp((0, 6.421, -7.892), 5.23, 4.3, (1, 0.504, 0.214), 0.17, 0, 0.54)
+        lamp((0, 6.421, -7.892), 2.12, 3.4, (1, 0.504, 0.214), 0.17, 0, 0.54)
         for sign in (-1, 1):
             for i in range(3):
                 frame(sign * 4.37, 5.556, -1.715 + i * 2.296, 1.026, 1.34, (i + 2) % 4, -sign * pi / 2)
             with local(sign * 4.5, H, 0, -sign * pi / 2):
                 for x in (-0.51, 1.736):
-                    lantern(x * sign, 2.05, 0.417)
+                    lantern(x * sign, 2.05, 0.417, False)
         with local(y=H):
             case(0, 8.46, 2.427, 0.789, pi, "drawers")
             petals(0, 0.83, 8.448)
@@ -349,10 +351,10 @@ def hall():
         for sign in (-1, 1):
             with local(sign * 4.5, 0, 0, -sign * pi / 2):
                 for z in (-3.05, 2.981):
-                    lantern(z * sign, 2.178, 0.416)
+                    lantern(z * sign, 2.178, 0.416, sign < 0 and z > 0)
         light_table(-2.827, 0, -8.211)
         case(2.907, -8.475, 1.947, 1.0, 0, "drawers")
-        candle(2.711, 1.045, -8.426)
+        candle(2.711, 1.045, -8.426, lit=False)
         for x in (-3.11, 3.11):
             rug(x, 0, -1.162, 1.517, 8.23, (0.749, 0.818, 0.88))
     for up in range(2):
@@ -380,12 +382,12 @@ def hall():
                 else:
                     case(sign * 6.714, -9.524, 2.36, 0.914, pi, "drawers")
                     petals(sign * 7.375, 0.958, -9.514)
-                    candle(sign * 6.127, 0.958, -9.505)
+                    candle(sign * 6.127, 0.958, -9.505, lit=sign < 0)
                 with local(sign * 8.379, 0, -9, pi):
-                    lantern(0, 2.08, 0.4)
+                    lantern(0, 2.08, 0.4, up and sign > 0)
             # Raking moonlight through the rear panes, across the length of the runner.
-            for window_x in (-9, 3, 9):
-                lamp((window_x + 0.54, 3.31, -14.594), 14.65, 9.15, (0.218, 0.463, 1), 0.094, 0)
+            for window_x in (3,):
+                lamp((window_x + 0.54, 3.31, -14.594), 5.1, 7.4, (0.218, 0.463, 1), 0.094, 0)
             if up:
                 frame(0, 1.97, -9.117, 1.456, 1.657, 3, pi)
 
@@ -407,7 +409,7 @@ def parlour():
         petals(-11.517, 0.892, 0.524)
         volumes(-8.853, 0.888, 0.528, 2)
         frame(-4.626, 1.987, 1.991, 1.318, 1.596, 3, -pi / 2)
-        prop("settee", -8.134, 0, 10.92, pi, 1, {"hide": green})
+        prop("settee", -9, 0, 16.94, pi, 1, {"hide": green})
         rug(-7.114, 0, 1.729, 2.12, 2.936)
 
 
@@ -618,12 +620,12 @@ def kitchen():
                 (1, 0.81, 0.49),
                 20,
             )
-            lamp((9, 2.285, -4.408), 13.1, 6.41, (0.879, 1.0, 0.669), 0.159, 0.641, 0.945)
+            lamp((9, 2.285, -4.408), 2.44, 3.73, (0.879, 1.0, 0.669), 0.159, 0.641, 0.945)
         with local(6.691, 0, -9):
-            lantern(0, 1.913, 0.399)
+            lantern(0, 1.913, 0.399, False)
         frame(11.873, 1.931, -0.128, 1.34, 1.42, 3, pi)
         # Lateral window light picks up the pantry mouldings.
-        lamp((13.171, 1.922, -2.395), 4.17, 6.7, (0.279, 0.458, 0.783), 0.417, 0)
+        lamp((16.8, 3.32, -1.6), 5.3, 9.4, (0.279, 0.458, 0.783), 0.417, 0)
         with local(8.611, 1.985, -8.72):
             join(0, 0, 0, 1.921, 0.063, 0.306)
             for s in (-1, 1):
@@ -663,20 +665,20 @@ def blue_room():
         rug(-9.829, 0, 6.113, 5.41, 6.891, (0.581, 0.682, 0.931))
         prop("bed", -11.764, 0, 6, pi / 2, 1.12)
         for s in (-1, 1):
-            light_table(-12.646, 0, 6 + s * 1.893, s == 1)
+            light_table(-12.646, 0, 6 + s * 1.893, s == 1, True)
             with local(-11.77, 0, 6, pi / 2):
                 drape_bed(s)
-        lamp((-12.983, 2.382, 2.61), 7.4, 6.9, (0.226, 0.489, 1), 0.583, 0)
+        lamp((-16.6, 3.45, 1.62), 8.27, 9.1, (0.226, 0.489, 1), 0.583, 0)
         frame(-13.371, 2.114, 6, 0.823, 0.933, 3, pi / 2)
         case(-10.453, 0.527, 3.147, 2.69, 0, "wardrobe")
         case(-5.017, 8.782, 2.734, 0.92, -pi / 2, "drawers")
         frame(-4.633, 1.987, 8.782, 1.671, 1.388, 0, -pi / 2)
-        candle(-5.16, 0.961, 9.629)
-        prop("wingback", -7.551, 0, 10.727, -2.627, 1, {"hide": (0.231, 0.38, 0.493)})
+        candle(-5.16, 0.961, 9.629, lit=False)
+        prop("wingback", -6.134, 0, 10.727, -2.627, 1, {"hide": (0.231, 0.38, 0.493)})
         volumes(-6.89, 0, 10.228, 4)
-        light_table(-8.697, 0, 10.923)
+        light_table(-10.723, 0, 15.932)
         rug(-6.661, 0, 2.359, 2.094, 3.871)
-        desk(-11.321, 10.947, pi - 0.035)
+        desk(-12.48, 10.76, pi / 2)
 
 
 def drape_bed(s):
@@ -711,7 +713,7 @@ def bath():
             frame(x, 1.995, -8.867, 1.12, 1.328, 2 if x < -8 else 3)
         candle(-7.517, 0.91, -8.396)
         with local(-7.517, 0, -9):
-            lantern(0, 2.434, 0.397)
+            lantern(0, 2.434, 0.397, False)
         for i in range(10):
             rod(
                 "steel",
@@ -725,14 +727,14 @@ def bath():
             rod("steel", (-11.517, h, -0.429), (-9.955, h, -0.429), 0.034, iron)
         prop("chair", -12.273, 0, -3.439, 1.381)
         rug(-8.389, 0, -4.416, 2.738, 4.511, (0.39, 0.697, 0.646))
-        lamp((-12.761, 2.133, -5.619), 8.7, 6.1, (0.253, 0.628, 0.916), 0.612, 0)
-        light_table(-5.824, 0, -2.393, False)
+        lamp((-16.19, 3.53, -5.18), 8.1, 9.31, (0.253, 0.628, 0.916), 0.612, 0)
+        case(-5.0, -1.391, 1.943, 2.394, -pi / 2, "wardrobe")
 
 
 def nursery():
     with local(y=H, name="Nursery"):
         rug(9.234, 0, 4.772, 4.791, 5.492, (0.967, 0.906, 0.714))
-        lamp((9.32, 2.5, 11.67), 9.3, 8.6, (0.21, 0.47, 0.964), 0.357, 0)
+        lamp((10.2, 3.82, 14.94), 16.9, 11.6, (0.21, 0.47, 0.964), 0.357, 0)
         prop("horse", 8.743, 0, 5.641, -0.456)
         with local(11.654, 0, 3.41):
             join(0, 0.433, 0, 1.101, 0.16, 1.769)
@@ -768,20 +770,4 @@ def nursery():
 
         case(12.975, 8.156, 1.35, 1.147, -pi / 2, "books")
         with local(4.5, 0, 2.181, pi / 2):
-            lantern(0, 2.168, 0.412)
-
-
-def study():
-    with local(y=H, name="Study"):
-        for x in (8.652, 10.403, 12.155):
-            case(x, -0.381, 1.627, 2.711, pi)
-        desk(8.437, -5.532, 0.076)
-        rug(8.813, 0, -4.312, 4.309, 5.259)
-        clock(13.063, -1.029, -pi / 2)
-        prop("settee", 12.388, 0, -4.659, -pi / 2, 1, {"hide": green})
-        light_table(12.372, 0, -6.783)
-        case(5.041, -7.337, 1.971, 2.393, pi / 2, "wardrobe")
-        volumes(10.974, 0, -1.324, 5)
-        frame(4.641, 1.938, -1.916, 1.247, 1.432, 3, pi / 2)
-        frame(7.32, 1.947, -8.873, 1.954, 1.414, 2)
-        light_table(5.525, 0, -2.461)
+            lantern(0, 2.168, 0.412, False)

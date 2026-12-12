@@ -9,7 +9,7 @@ void fragment(){
     vec4 t=texture(twigs,UV);
     float d=length(VERTEX);
     float haze=1.-exp(-max(0.,d-3.)*(.003+.024*smoothstep(13.,37.,d)));
-    ALBEDO=mix(t.rgb*(.147+COLOR.rgb*1.966),vec3(.127,.191,.267),haze);
+    ALBEDO=mix(t.rgb*(.012+COLOR.rgb*.066),vec3(.015,.028,.051),haze);
     ALPHA=t.a;
     ALPHA_SCISSOR_THRESHOLD=.357;
 }

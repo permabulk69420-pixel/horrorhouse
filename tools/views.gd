@@ -44,18 +44,31 @@ func run():
         "gateback":[Vector3(0,1.04,24.65),Vector3(0,1.18,31)],
         "west":[Vector3(-19,1.06,19.7),Vector3(-5,3.653,6.733)],
         "rear":[Vector3(4.7,1.1,-24.5),Vector3(0,3.264,-11.68)],
-        "piano":[Vector3(7.214,5.21,4.239),Vector3(9.951,4.92,1.03)],
-        "music":[Vector3(-8.17,1.52,2.27),Vector3(-10.11,1.38,.398)],
+        "piano":[Vector3(-8.118,1.59,14.331),Vector3(-5.11,1.21,13.53)],
+        "gramophone":[Vector3(-8.17,1.52,2.27),Vector3(-10.11,1.38,.398)],
         "library":[Vector3(-7.76,1.59,-1.533),Vector3(-10.231,1.25,-5.67)],
         "nursery":[Vector3(6.14,5.19,2.065),Vector3(9.614,4.76,6.785)],
         "blue":[Vector3(-7.793,5.17,2.61),Vector3(-11.19,4.99,6.923)],
-        "study":[Vector3(5.982,5.21,-1.913),Vector3(9.189,4.84,-5.853)],
+        "fern":[Vector3(-8.37,5.19,-15.07),Vector3(-12.21,4.65,-15.862)],
+        "twins":[Vector3(-11.897,5.19,-18.339),Vector3(-10.25,4.47,-21.68)],
+        "beam":[Vector3(-11.897,5.19,-18.339),Vector3(-10.25,4.47,-21.68)],
+        "music":[Vector3(-8.94,1.54,11.91),Vector3(-6.65,1.31,15.56)],
+        "north":[Vector3(-5.96,5.18,-11.292),Vector3(-6.27,4.92,-19.58)],
+        "rose":[Vector3(16.141,5.21,-5.49),Vector3(20.631,4.71,-6.91)],
+        "study":[Vector3(-8.344,1.6,-19.3),Vector3(-11.31,1.27,-21.561)],
+        "gold":[Vector3(5.982,5.21,-1.913),Vector3(9.189,4.84,-5.853)],
         "porch":[Vector3(-.871,1.15,17.783),Vector3(-.15,1.89,9)],
     }
     for key in views:
         if OS.get_cmdline_user_args().size() and not key in OS.get_cmdline_user_args():continue
         camera.look_at_from_position(views[key][0],views[key][1])
+        var beam = scene.get_node("Walker/Origin/Head/Beam")
+        beam.visible = key == "beam"
+        if beam.visible:beam.global_transform=camera.global_transform
         for i in 3:await RenderingServer.frame_post_draw
         root.get_texture().get_image().save_png("/tmp/"+key+".png")
-        print(key," draws ",Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)," primitives ",Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
+        # All geometry submitted by this scene uses triangle lists.
+        var draws = Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)
+        var triangles = Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)
+        print("%s drew %d triangles in %d calls" % [key, triangles, draws])
     quit()

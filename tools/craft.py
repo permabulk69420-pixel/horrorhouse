@@ -419,14 +419,16 @@ def chandelier(x, y, z, r):
                     china,
                     16,
                 )
-                spin(
-                    "glow",
-                    (0, 0.453, 0.842),
-                    [(0, 0), (0.024, 0.034), (0.059, 0.026), (0.146, 0)],
-                    (1, 0.823, 0.462),
-                    14,
-                )
-                halos.append((world((0, 0.509, 0.842)), 0.37, (1, 0.534, 0.196)))
+                if not x and j in (1, 4, 8):
+                    spin(
+                        "glow",
+                        (0, 0.453, 0.842),
+                        [(0, 0), (0.024, 0.034), (0.059, 0.026), (0.146, 0)],
+                        (1, 0.823, 0.462),
+                        14,
+                    )
+                    halos.append((world((0, 0.509, 0.842)), 0.37, (1, 0.534, 0.196)))
+                    lamp((0, 0.509, 0.842), 2.861, 5.78, (1, 0.445, 0.119), 0.121, 0, 0.474)
                 drop(0, -0.152, 0.679, 1.25)
                 for k in range(1, 10):
                     t = k * 0.1
@@ -450,7 +452,6 @@ def chandelier(x, y, z, r):
                 pipe("gilt", garland, 0.009, gold, 7, 1)
                 for k in (3, 6, 9):
                     drop(*garland[k], 1 if k == 6 else 0.612)
-        lamp((0, 0.354, 0), 21.5 if x else 25.8, 7.3, (1, 0.48, 0.214), 0.438, 0.85, 0.694)
 
 
 def flatware(x, y, z, side):
@@ -578,7 +579,7 @@ def taper(x, y, z, h, lit):
         )
 
 
-def sconce():
+def sconce(lit=True):
     """Antique hurricane lamp with a scroll bracket and tulip-shaped chimney."""
     rod("steel", (0, -0.235, -0.345), (0, -0.235, -0.274), 0.087, iron, 0.08, 20)
     rod("steel", (0, -0.235, -0.278), (0, -0.235, -0.262), 0.058, brass, 0.044, 16)
@@ -615,7 +616,7 @@ def sconce():
         24,
     )
     spin(
-        "glow",
+        "glow" if lit else "steel",
         (0, 0, 0),
         [
             (-0.122, 0),
@@ -628,7 +629,7 @@ def sconce():
             (0.141, 0.066),
             (0.15, 0),
         ],
-        (1.0, 0.668, 0.283),
+        (1.0, 0.668, 0.283) if lit else (0.33, 0.397, 0.441),
         24,
     )
     for j in range(6):

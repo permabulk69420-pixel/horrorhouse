@@ -3,7 +3,7 @@
 from math import cos, pi, sin
 
 from geo import R, beam, box, brass, face, iron, local, picture, rod, turned, wine
-from house import H, cream, join, trim, wood
+from house import cream, join, trim, wood
 from rooms import bone, candle, ebony, gold, volumes
 
 
@@ -134,7 +134,7 @@ def cresting():
         for s in (-1, 1):
             beam("steel", (x, 11.927, -1.8), (x + s * 0.171, 11.72, -1.8), 0.021, 0.021, iron)
     for x in (-13.53, -4.68, 13.392):
-        z = 12.25 if x < 0 else 9.24
+        z = 15.42 if x < 0 else 9.24
         rod("steel", (x, 0.04, z), (x, 6.968, z), 0.066, iron, sides=10)
         for y in (0.63, 2.264, 3.971, 5.987):
             rod("steel", (x, y, z), (x, y + 0.075, z), 0.085, brass)
@@ -174,7 +174,7 @@ def details():
         scattered(-9.3, 0.023, 7.442, 4)
     with local(name="Dining"):
         plasterwork(9, 3.397, 4.46, 9, 8.7)
-    with local(name="Nursery", y=H):
+    with local(-4.65, 0, 13.53 - 9.768, -pi / 2, name="Music"):
         piano()
         # A row of little silhouettes on the piano.
         for j in range(3):
@@ -186,8 +186,8 @@ def details():
             )
     with local(name="Library"):
         scattered(-7.8, 0.023, -5.96, 7)
-    with local(name="Study", y=H):
-        scattered(7.16, 0.023, -3.24, 7)
+    with local(name="Study"):
+        scattered(-10.23, 0.023, -19.029, 5)
     with local(name="Gallery"):
         plasterwork(0, 6.999, 1.56, 9, 14.26)
     with local(name="Vestibule"):

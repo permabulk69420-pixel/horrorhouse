@@ -48,14 +48,17 @@ func test():
             var wing = floor_name + (" west" if side<0 else " east")
             for x in [side*2.75,side*3.17]:
                 await route(wing+" beside stairs "+str(x), Vector3(x,y+.02,6.9), [Vector3(x,y,-7.1)])
-            await route(wing+" from hall",Vector3(3.1*side,y+.02,front),[
-                Vector3(6.1*side,y,front),Vector3(6.25*side,y,2.1),
-                Vector3(6.52 if side>0 else -6.73,y,1.43),
-                Vector3(6.52 if side>0 else -6.73,y,-1.84),
-                Vector3(6.51*side,y,-5.18),Vector3(3.1*side,y,-5.18)])
-            await route(wing+" to garden walk",Vector3(3.1*side,y+.02,-5.18),[
-                Vector3(6.6*side,y,-5.18),Vector3(7.*side,y,-7.15),Vector3(10.7*side,y,-7.15),
-                Vector3(10.7*side,y,-11.04)])
+            if y>0.:
+                await route(wing+" front room",Vector3(3.1*side,y+.02,front),[Vector3(6.4*side,y,front)])
+            else:
+                await route(wing+" from hall",Vector3(3.1*side,y+.02,front),[
+                    Vector3(6.1*side,y,front),Vector3(6.25*side,y,2.1),
+                    Vector3(6.52 if side>0 else -6.73,y,1.43),
+                    Vector3(6.52 if side>0 else -6.73,y,-1.84),
+                    Vector3(6.51*side,y,-5.18),Vector3(3.1*side,y,-5.18)])
+                await route(wing+" to garden walk",Vector3(3.1*side,y+.02,-5.18),[
+                    Vector3(6.6*side,y,-5.18),Vector3(7.*side,y,-7.15),Vector3(10.7*side,y,-7.15),
+                    Vector3(10.7*side,y,-11.04)])
             if y > 0.:
                 await route(wing+" landing", Vector3(0,y+.02,-6.73),[
                     Vector3(2.95*side,y,-6.75),Vector3(2.95*side,y,-10.93)])
@@ -72,6 +75,15 @@ func test():
     await route("bedroom and bath",Vector3(-6.39,3.62,8.9),[
         Vector3(-6.73,3.6,1.6),Vector3(-6.73,3.6,-1.6),Vector3(-8.45,3.6,-2.45),
         Vector3(-9.91,3.6,-4.7),Vector3(-8.46,3.6,-7.35),Vector3(-6.57,3.6,-7.35)])
+    for y in [0.,3.6]:
+        await route("north return "+str(y),Vector3(-6,y+.02,-10.9),[
+            Vector3(-6,y,-15.092),Vector3(-9,y,-15.092),Vector3(-6,y,-15.092),
+            Vector3(-6,y,-19.225),Vector3(-9,y,-19.225),Vector3(-6,y,-19.225),Vector3(-6,y,-21.14)])
+        await route("east wing "+str(y),Vector3(11.8,y+.02,-10.96),[
+            Vector3(15.75,y,-10.96),Vector3(15.75,y,-7.33)])
+        await route("projecting bay "+str(y),Vector3(-6.49,y+.02,6.671),[
+            Vector3(-6.363,y,9.27),Vector3(-9,y,9.43),Vector3(-9,y,13.819)])
+    await route("gold room",Vector3(3,3.62,-5.18),[Vector3(9,3.6,-5.18)])
     check_doors(scene.get_node("Estate"))
     check_fixtures(scene.get_node("Estate"))
     # Room-scale tracking and yaw must not move the viewer around a remote pivot.
@@ -127,8 +139,8 @@ func check_doors(estate: Node3D):
                 failures += 1
                 break
         count += 1
-    if count != 16:
-        push_error("Expected 16 doors")
+    if count != 21:
+        push_error("Expected 21 doors")
         failures += 1
     print("Swept ",count," doors from closed to open")
     # Reserve both leaves' full swing and standing room in front of the kitchen cupboard.
@@ -149,7 +161,7 @@ func check_fixtures(estate: Node3D):
     var base := BoxShape3D.new()
     query.shape = base
     var count := 0
-    for room in ["Kitchen","Dining","Parlour","Library","BlueRoom","Bath","Study","Nursery"]:
+    for room in ["Kitchen","Dining","Parlour","Library","BlueRoom","Bath","Study","Nursery","GoldRoom","Billiards","Twins","Fern","Retreat","Music","NorthHall","BackHall","Scullery","Rose"]:
         var body = estate.get_node(room+"/Solid")
         for item in body.get_children():
             var size = item.shape.size
