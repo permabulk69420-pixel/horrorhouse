@@ -141,7 +141,7 @@ def write():
     log("lightmap occupied rows", y + row, "charts", len(charts))
     atlas = np.zeros((SIZE, SIZE, 3), np.uint8)
     rgb = calc(pixels[: y + row].reshape(-1, 6)).reshape(y + row, SIZE, 3)
-    atlas[: y + row] = np.clip(rgb * 76, 0, 255)
+    atlas[: y + row] = np.clip(np.rint(rgb * 76), 0, 255)
     Image.fromarray(atlas).save("art/light.png", compress_level=2)
     log("baked")
     with open("tools/cache/estate.bin", "wb") as file:

@@ -14,6 +14,7 @@ from geo import (
     model,
     rod,
     rug,
+    skylight,
     turned,
 )
 from house import H, cream, deck, join, lantern, tower, trim, wall, wood
@@ -88,6 +89,7 @@ def south():
         m = 1 + 5 * up
         with local(y=H * up, name="Retreat" if up else "Music"):
             deck(-9, 13.6, 9, 3.2)
+            skylight((-8.28, 3.3, 20.44), (-0.28, -0.46, -1))
             wall(-13.5, 12, -13.5, 15.2, m, -1, [(0, 1.748, "c")])
             wall(-4.5, 15.2, -4.5, 12, m)
             for x in (-13.5, -5.85):
@@ -161,6 +163,9 @@ def north():
             frame(-7.321, 1.817, -17.143, 0.899, 1.204, 0 if up else 3, pi / 2)
             with local(-7.45, 0, -17.98, pi / 2):
                 lantern(0, 2.164, 0.399)
+            skylight((-2.18, 3.1, -14.21), (-1, -0.6, -0.32), 14, 7.5, 0.16)
+            skylight((-2.48, 2.77, -21.86), (-1, -0.5, 0.12), 7)
+            skylight((-12.44, 3.04, -25.23), (0.32, -0.5, 1), 10)
             wc(-6.859, -22.787)
             vanity(-5.083, -21.228, -pi / 2)
             if up:
@@ -192,6 +197,7 @@ def north():
         frame(-9.619, 1.971, -22.874, 1.55, 1.23, 2)
         prop("wingback", -12.351, 0, -21.887, 0.752, 0.939, {"hide": green})
     with local(name="Billiards"):
+        skylight((-15.62, 3.12, -14.54), (1, -0.44, -0.3), 15)
         rug(-10.591, 0, -15.21, 4.062, 3.703, (0.623, 0.613, 0.514))
         with local(-10.84, 0, -15.161):
             box("oak", 0, 0.687, 0, 2.877, 0.217, 1.579, wood, True)
@@ -247,6 +253,9 @@ def east():
             wall(13.5, -9.35, 22.3, -9.35, q, 4 + q, [(-2.149, 1.397, "d" if up else "a")])
             wall(18.2, -9.35, 18.2, -12.6, q, 7, [(0, 1.244, "d")])
             frame(17.212, 1.89, -9.477, 0.892, 1.324, 1 + up, pi)
+            with local(14.43, 0, -9.35, pi):
+                lantern(0, 2.16, 0.4)
+            skylight((20.82, 3.15, -14.56), (-0.17, -0.55, 1), 8)
     with local(y=H, name="Rose"):
         prop("spindle", 20.849, 0, -6.877, -pi / 2, 1, {"cloth": (0.536, 0.143, 0.206)})
         case(14.054, -6.061, 1.989, 2.379, pi / 2, "wardrobe")
@@ -278,6 +287,7 @@ def east():
         box("ivory", 18.603, 0.897, -7.31, 2.625, 0.093, 1.362, bone)
         candle(19.481, 0.947, -7.688, 0.191)
     with local(name="GoldRoom", y=H):
+        skylight((15.79, 3.24, -2.81), (-1, -0.6, 0.25), 12)
         prop("spindle", 9, 0, -7.539, 0, 1.083, {"cloth": saffron})
         frame(9, 2.368, -8.867, 1.914, 1.301, 1)
         for x in (7.267, 10.733):

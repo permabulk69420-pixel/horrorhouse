@@ -76,9 +76,15 @@ def collision(p, size, pitch=0):
 
 
 def lamp(p, power=8, r=6, shade=(1, 0.45, 0.16), size=0.13, glow=0.6, downlight=0):
-    lamps.append((*world(p), *mul(shade, power), size, r, downlight))
+    lamps.append((*world(p), *mul(shade, power), size, r, downlight, 0, -1, 0))
     if glow:
         halos.append((world(p), glow, shade))
+
+
+def skylight(p, inward, power=12, reach=8.6, radius=0.24):
+    """A patch of night sky seen through a window, facing into the room."""
+    direction = rotate(unit(inward), angle)
+    lamps.append((*world(p), *mul((0.245, 0.531, 1.0), power), radius, reach, 1.0, *direction))
 
 
 # Material base repeats (metres), gain in sRGB, polish.

@@ -51,7 +51,6 @@ func run():
         "blue":[Vector3(-7.793,5.17,2.61),Vector3(-11.19,4.99,6.923)],
         "fern":[Vector3(-8.37,5.19,-15.07),Vector3(-12.21,4.65,-15.862)],
         "twins":[Vector3(-11.897,5.19,-18.339),Vector3(-10.25,4.47,-21.68)],
-        "beam":[Vector3(-11.897,5.19,-18.339),Vector3(-10.25,4.47,-21.68)],
         "music":[Vector3(-8.94,1.54,11.91),Vector3(-6.65,1.31,15.56)],
         "north":[Vector3(-5.96,5.18,-11.292),Vector3(-6.27,4.92,-19.58)],
         "rose":[Vector3(16.141,5.21,-5.49),Vector3(20.631,4.71,-6.91)],
@@ -62,9 +61,6 @@ func run():
     for key in views:
         if OS.get_cmdline_user_args().size() and not key in OS.get_cmdline_user_args():continue
         camera.look_at_from_position(views[key][0],views[key][1])
-        var beam = scene.get_node("Walker/Origin/Head/Beam")
-        beam.visible = key == "beam"
-        if beam.visible:beam.global_transform=camera.global_transform
         for i in 3:await RenderingServer.frame_post_draw
         root.get_texture().get_image().save_png("/tmp/"+key+".png")
         # All geometry submitted by this scene uses triangle lists.

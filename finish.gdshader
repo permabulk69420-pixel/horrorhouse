@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode ambient_light_disabled, specular_disabled, fog_disabled;
+render_mode unshaded, fog_disabled;
 
 uniform sampler2D surface : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D irradiance : repeat_disable, filter_linear;
@@ -24,6 +24,11 @@ void fragment(){
     float sparkle = pow(max(dot(reflection,normalize(vec3(.133,.639,-.936))),0.),40.);
     // Only lit surfaces catch glints. Unlit metal no longer reflects an imaginary sky.
     col *= 1.+polish*(rim*.39+sparkle*1.85);
+    // Bring out dark wood and stair treads without adding a constant haze.
+    // Scale all channels together so extinguished areas stay black.
+    float luminance = dot(col,vec3(.213,.715,.072));
+    float low = 1. - smoothstep(.018,.20,luminance);
+    col *= 1. + low * (.24 + .32 * max(0.,n.y));
     if(mode==1) {
         col = base;
     } else if(mode==2) {
@@ -43,7 +48,5 @@ void fragment(){
     // Low ground mist outside only. No distance haze down interior corridors.
     float mist = (1.-smoothstep(-.59,-.12,world_pos.y))*smoothstep(5.,28.,d);
     float fog = max(mist*.49,smoothstep(27.,64.,d));
-    EMISSION = mix(col,vec3(.015,.028,.051),fog);
-    // Reflectance for the optional real-time beam, independent of the baked exposure.
-    ALBEDO = mode==1 ? vec3(0.) : clamp(tex*gain*1.02,vec3(.015),vec3(.85));
+    ALBEDO = mix(col,vec3(.015,.028,.051),fog);
 }

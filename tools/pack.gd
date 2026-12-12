@@ -70,10 +70,6 @@ func _initialize():
                 section.position = vec(meta.hinges[room][0])
                 section.rotation.y = meta.hinges[room][1]
             var geometry = child(section, MeshInstance3D.new(), "Geometry")
-            # Keep the dense crowns out of the headlamp's shadow pass. Moonlight
-            # and the lanterns still cast baked branch shadows on the grounds.
-            if room.begins_with("Oak") or room.begins_with("Wood") or room.begins_with("Grove") or room in ["Briars", "Slate", "Beyond", "Boundary1", "Boundary-1"]:
-                geometry.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
             geometry.mesh = ArrayMesh.new()
             rooms[room] = section
         var zone = rooms[room]

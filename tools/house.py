@@ -519,7 +519,7 @@ def lantern(x, y, z, lit=True):
     with local(x, y, z, casts=False):
         sconce(lit)
         if lit:
-            lamp((0, 0.02, 0.038), 2.47, 3.54, (1, 0.382, 0.109), 0.145, 0.85, 0.39)
+            lamp((0, 0.02, 0.038), 2.95, 5.95, (1, 0.437, 0.155), 0.18, 0.85, 0.45)
 
 
 def gable(x, y, z, w, height, depth):

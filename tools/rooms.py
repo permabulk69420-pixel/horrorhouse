@@ -31,6 +31,7 @@ from geo import (
     picture,
     rod,
     rug,
+    skylight,
     turned,
     wine,
 )
@@ -330,31 +331,34 @@ def fireplace():
 def hall():
     with local(name="Gallery"):
         frame(0, 5.533, -8.885, 1.884, 2.328, 0)
-        lamp((0, 6.421, -7.892), 2.12, 3.4, (1, 0.504, 0.214), 0.17, 0, 0.54)
+        lamp((0, 6.421, -7.892), 3.65, 5.95, (1, 0.504, 0.214), 0.27, 0, 0.54)
         for sign in (-1, 1):
             for i in range(3):
                 frame(sign * 4.37, 5.556, -1.715 + i * 2.296, 1.026, 1.34, (i + 2) % 4, -sign * pi / 2)
             with local(sign * 4.5, H, 0, -sign * pi / 2):
-                for x in (-0.51, 1.736):
-                    lantern(x * sign, 2.05, 0.417, False)
+                # Stagger the two burning sconces along opposite balconies.
+                for z in (-0.51, 1.736):
+                    lantern(z * sign, 2.05, 0.417, z * sign > 0)
         with local(y=H):
             case(0, 8.46, 2.427, 0.789, pi, "drawers")
             petals(0, 0.83, 8.448)
             candle(-0.881, 0.827, 8.423)
+            skylight((-2.89, 3.2, 11.3), (0.32, -0.5, -1))
             for x in (-3.281, 3.281):
                 rug(x, 0, 0.2, 1.67, 8.785, (0.73, 0.69, 0.635))
     with local(name="Vestibule"):
         clock(-4.088, 0.058, pi / 2)
-        light_table(3.799, 0, 0.057)
+        skylight((2.25, 2.78, 11.37), (-0.27, -0.43, -1), 10)
+        light_table(3.799, 0, 0.057, powered=True)
         frame(4.37, 2.058, 0.119, 1.474, 1.473, 2, -pi / 2)
         frame(-4.37, 1.95, -7.325, 1.27, 1.572, 3, pi / 2)
         for sign in (-1, 1):
             with local(sign * 4.5, 0, 0, -sign * pi / 2):
                 for z in (-3.05, 2.981):
                     lantern(z * sign, 2.178, 0.416, sign < 0 and z > 0)
-        light_table(-2.827, 0, -8.211)
+        light_table(-2.827, 0, -8.211, powered=True)
         case(2.907, -8.475, 1.947, 1.0, 0, "drawers")
-        candle(2.711, 1.045, -8.426, lit=False)
+        candle(2.711, 1.045, -8.426)
         for x in (-3.11, 3.11):
             rug(x, 0, -1.162, 1.517, 8.23, (0.749, 0.818, 0.88))
     for up in range(2):
@@ -384,10 +388,11 @@ def hall():
                     petals(sign * 7.375, 0.958, -9.514)
                     candle(sign * 6.127, 0.958, -9.505, lit=sign < 0)
                 with local(sign * 8.379, 0, -9, pi):
-                    lantern(0, 2.08, 0.4, up and sign > 0)
-            # Raking moonlight through the rear panes, across the length of the runner.
-            for window_x in (3,):
-                lamp((window_x + 0.54, 3.31, -14.594), 5.1, 7.4, (0.218, 0.463, 1), 0.094, 0)
+                    lantern(0, 2.08, 0.4, up or sign > 0)
+            # Leave dark gaps between the shafts of light crossing the runners.
+            for x in (-3, 3, 12):
+                skylight((x + 0.83, 3.32, -14.89), (-0.36, -0.56, 1), 13, 8.5, 0.15)
+            skylight((-15.54, 2.93, -11.3), (1, -0.5, 0.2), 8)
             if up:
                 frame(0, 1.97, -9.117, 1.456, 1.657, 3, pi)
 
@@ -395,6 +400,7 @@ def hall():
 def parlour():
     with local(name="Parlour"):
         fireplace()
+        skylight((-15.75, 3.12, 1.86), (1, -0.5, 0.26), 12)
         rug(-9.644, 0, 6.035, 4.982, 6.551, (0.761, 0.892, 0.842))
         prop("settee", -7.693, 0, 6.218, -1.745, 1.075)
         prop("wingback", -10.956, 0, 3.967, 0.502, 1.071)
@@ -428,7 +434,7 @@ def library():
         candle(-6.007, 0.887, -8.464)
         for j in range(8):
             volumes(R.uniform(-12.182, -8.933), 0, R.uniform(-1.443, -0.872), R.randint(1, 4))
-        light_table(-5.326, 0, -2.736)
+        light_table(-5.326, 0, -2.736, powered=True)
         prop("wingback", -5.386, 0, -1.213, -2.68)
 
 
@@ -480,6 +486,7 @@ def dining():
         for side in (-1, 1):
             prop("chair", 9 + side * 1.082, 0, 10.433, -side * 1.91)
         light_table(12.455, 0, 7.873)
+        skylight((9.86, 3.07, 14.65), (-0.4, -0.48, -1), 10)
 
 
 def kitchen():

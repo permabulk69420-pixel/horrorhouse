@@ -81,16 +81,3 @@ stream = ExtResource("8")
 volume_db = -14.0
 unit_size = 1.1
 max_distance = 6.0
-
-[node name="Beam" type="SpotLight3D" parent="Walker/Origin/Head"]
-visible = false
-position = Vector3(0,-0.112,-0.064)
-light_color = Color(0.896,0.925,1,1)
-light_energy = 3.1
-light_specular = 0.0
-shadow_enabled = true
-shadow_bias = 0.036
-spot_range = 9.8
-spot_attenuation = 1.37
-spot_angle = 22.0
-spot_angle_attenuation = 1.45
