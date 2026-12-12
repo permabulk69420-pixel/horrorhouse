@@ -4,6 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p tools/cache
 blender --background --factory-startup --python-exit-code 1 --python tools/workshop.py
+blender --background --disable-autoexec art_source/Oaks.blend --python-exit-code 1 --python tools/export_trees.py
 python3 tools/test_geometry.py
 g++ -std=c++17 -O3 -ffast-math -fopenmp -fPIC -shared tools/bake.cpp -lembree4 -o tools/cache/bake.so
 python3 tools/make.py

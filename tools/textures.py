@@ -20,6 +20,7 @@ source = dict(
     roof="roof_slates_02",
     soil="brown_mud_leaves_01",
     bark="bark_willow",
+    oak_bark="jolcham_oak_bark_01",
     stone="grassy_cobblestone",
     cloth="fabric_pattern_05",
     hide="brown_leather",
@@ -49,8 +50,12 @@ def process(item):
     )
 
     def channel(k):
-        r = data[k]["1k"]["jpg"]
-        return Image.open(fetch(r["url"], cache / (asset + k + ".jpg"), r["md5"])).resize((1024, 1024))
+        large = name == "oak_bark"
+        r = data[k]["2k" if large else "1k"]["jpg"]
+        path = cache / (asset + k + ("2k.jpg" if large else ".jpg"))
+        size = (1024, 2048) if large else (1024, 1024)
+        filtering = Image.Resampling.LANCZOS if large else Image.Resampling.BICUBIC
+        return Image.open(fetch(r["url"], path, r["md5"])).resize(size, filtering)
 
     img = np.asarray(channel("Diffuse" if "Diffuse" in data else "col_01").convert("RGB"), float)
     normal = np.asarray(channel("nor_gl").convert("RGB"), float) / 127.5 - 1

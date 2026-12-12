@@ -63,8 +63,16 @@ func run():
         "gold":[Vector3(5.982,5.21,-1.913),Vector3(9.189,4.84,-5.853)],
         "porch":[Vector3(-.871,1.15,17.783),Vector3(-.15,1.89,9)],
     }
+    var args := OS.get_cmdline_user_args()
+    var compare := args.has("--tree-cost")
+    if compare:
+        args.remove_at(args.find("--tree-cost"))
+        for part in scene.get_node("Estate").find_children("Geometry*", "MeshInstance3D"):
+            var zone := str(part.get_parent().name)
+            if zone.begins_with("Oak") or zone.begins_with("Grove") or zone.begins_with("Wood"):
+                part.layers = 1 << 19
     for key in views:
-        if OS.get_cmdline_user_args().size() and not key in OS.get_cmdline_user_args():continue
+        if args.size() and not key in args:continue
         camera.look_at_from_position(views[key][0],views[key][1])
         for i in 3:await RenderingServer.frame_post_draw
         root.get_texture().get_image().save_png("/tmp/"+key+".png")
@@ -72,4 +80,13 @@ func run():
         var draws = Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)
         var triangles = Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)
         print("%s drew %d triangles in %d calls" % [key, triangles, draws])
+        if compare:
+            # Count the actual submitted tree groups, including the understory
+            # and the LOD chosen by the renderer, with identical camera poses.
+            camera.set_cull_mask_value(20, false)
+            for i in 3:await RenderingServer.frame_post_draw
+            triangles -= Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)
+            draws -= Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)
+            print("%s trees %d triangles in %d calls" % [key, triangles, draws])
+            camera.set_cull_mask_value(20, true)
     quit()

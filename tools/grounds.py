@@ -21,7 +21,7 @@ from geo import (
     white,
 )
 from house import lantern
-from woodland import oak
+from woodland import grove, oak
 
 U = R.uniform
 leaf_palette = [
@@ -215,22 +215,9 @@ def grounds():
                 fence(57.5, start_post=False)
         with local(0, 0, -26, name="Beyond"):
             fence(52, end_post=True)
-        for i, (x, z, h) in enumerate(
-            [
-                (-15.79, 20.95, 15.37),
-                (10.137, 18.57, 15.1),
-                (-6.28, 24.37, 13.1),
-                (7.92, 25.28, 15.864),
-                (-20.61, 6.21, 17.2),
-                (19.837, 7.887, 14.66),
-                (22.778, 0.773, 13.78),
-                (-18.63, -11.3, 16.273),
-                (8.121, -18.911, 13.921),
-                (-1.183, -22.927, 16.713),
-            ]
-        ):
+        for i, (x, z, h, _) in enumerate(grove()):
             with local(name="Oak%02d" % i):
-                oak(x, z, h)
+                oak(x, z, h, i)
                 for j in range(87):
                     a = U(0, 2 * pi)
                     d = U(0.639, 4.06)
@@ -238,10 +225,10 @@ def grounds():
         for s in (-1, 1):
             with local(name="Wood" + str(s)):
                 for i in range(22):
-                    oak(s * U(27.45, 42.11), U(-33, 36), U(11, 25), False)
+                    oak(s * U(27.45, 42.11), U(-33, 36), U(11, 25))
             with local(name="Grove" + str(s)):
                 for i in range(21):
-                    oak(U(-29, 29), s * U(32.86, 46), U(12, 24), False)
+                    oak(U(-29, 29), s * U(32.86, 46), U(12, 24))
         with local(name="Briars"):
             for s in (-1, 1):
                 for j in range(169):

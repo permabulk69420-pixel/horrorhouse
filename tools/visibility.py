@@ -44,6 +44,12 @@ def surfaces(file):
         pts = np.fromfile(file, "<f4", count * 3).reshape(-1, 3)
         file.seek(count * 11 * 4, 1)  # normals, two UV sets, vertex colours
         ids = np.fromfile(file, "<i4", indices + lod).reshape(-1, 3)
+        if material == "oak_bark" and zone.startswith("Oak"):
+            # Godot simplifies the ten foreground trunks after the light bake.
+            # All levels share this convex bound, including the new chords.
+            box = np.r_[pts.min(0)-.01, pts.max(0)+.01]
+            yield zone, material, indices//3, box.reshape(1, 6)
+            continue
         if zone in meta["hinges"]:
             # Include every possible rotation around the upright hinge.
             # The collision shape and hinge continue to exist while culled.

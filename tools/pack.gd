@@ -28,6 +28,20 @@ func buffer(kind: int, count: int, stride: int):
     bytes.append_array(file.get_buffer(count * stride * 4))
     return bytes_to_var(bytes)
 
+func tree_lods(arrays: Array) -> Dictionary:
+    # Godot simplifies the fused Blender mesh offline. Keep a generous floor
+    # so the upper branches still join the twig cards at a distance.
+    var source := ImporterMesh.new()
+    source.add_surface(Mesh.PRIMITIVE_TRIANGLES, arrays)
+    source.generate_lods(60.0, 180.0, [])
+    if source.get_surface_lod_count(0) > 0:
+        # Use only the first reduction. The coarser levels lose the narrow
+        # forks. The error here controls the projected size of the transition.
+        var indices := source.get_surface_lod_indices(0, 0)
+        if indices.size() > arrays[Mesh.ARRAY_INDEX].size() * .4:
+            return {.024: indices}
+    return {}
+
 func material(key):
     if surfaces.has(key):
         return surfaces[key]
@@ -103,10 +117,11 @@ func _initialize():
             for j in n:
                 arrays[Mesh.ARRAY_NORMAL][j] = zone.basis.inverse()*arrays[Mesh.ARRAY_NORMAL][j]
         var lods := {}
-        if header[4] > 0:
+        if room.begins_with("Oak") and header[1] == "oak_bark":
+            lods = tree_lods(arrays)
+        elif header[4] > 0:
             # Retain upholstery piping, trim and brass hardware in close views.
-            var error = .020 if header[1] == "bark" else .014
-            lods[error] = buffer(TYPE_PACKED_INT32_ARRAY,header[4],1)
+            lods[.014] = buffer(TYPE_PACKED_INT32_ARRAY,header[4],1)
         mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], lods)
         mesh.surface_set_material(mesh.get_surface_count()-1,material(header[1]))
     assert(surface_id == groups.size())

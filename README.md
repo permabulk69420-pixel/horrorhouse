@@ -79,13 +79,19 @@ The eight asset collections are the editable source. Their collection offsets ma
 
 Save edits to the Blender file and run `bash tools/bake.sh` to rebuild the estate. The exported game uses the baked scene, so the Blender file stays out of the APK.
 
+## Oaks in Blender
+
+[Oaks.blend](art_source/Oaks.blend) contains ten individually shaped garden oaks in their estate positions, plus five skyline variants used for the 86 trees beyond the fence. Each garden tree has a fused sculpt for its roots, trunk and main forks, a separate upper crown and fixed twig cutouts. The cutouts flex slightly at the tips and thin out at grazing angles using a shared viewpoint for both eyes. The bark texture combines diffuse, ambient occlusion and normal detail from Poly Haven’s [Jolcham Oak Bark 01](https://polyhaven.com/a/jolcham_oak_bark_01) scan (CC0).
+
+Edit the collections in Blender 4.3 and run `bash tools/bake.sh` from the project root. `tools/export_trees.py` reads the saved meshes and their UVs. The collection offset marks the tree base. The game uses a lighter index buffer at a distance for the garden trees and a single 578-triangle silhouette per skyline tree. `tools/oaks.py` recreates the original Blender source from scratch and overwrites edits if run manually.
+
 ## Editing the house
 
 - `house.tscn` combines the estate, sky, audio and player. One unit equals one metre. The front faces +Z and the upper floor is 3.6 m above the vestibule.
 - `walk.gd` handles local-floor OpenXR tracking, head-relative movement and turn pivot correction. The controller input is the default OpenXR primary axis. The stairs have a smooth collision ramp.
 - `art/estate.scn` is generated. Instantiate it in another scene or edit the generators for permanent changes. Each room has batched meshes and solid collision. The `Door_*` pivots contain both leaf geometry and collision. Before adding interactive doors, account for the static shadows baked in their open positions.
 - `tools/workshop.py` imports the asset collections, then combines them with the vase, rocking horse and rolled-rim bathtub from the Blender script. `house.py`, `wings.py`, `rooms.py` and `details.py` lay out the architecture and furnishings. `craft.py` shapes the tableware, tap fittings, sconces and chandeliers. `test_geometry.py` checks vessel and tread closure, the curved gate rail and duplicate stair faces during a bake. Run `python3 tools/plan.py` after baking to redraw the plan from the collision data.
-- `grounds.py` places the trees and paths. `woodland.py` creates the trunks, roots, branching crowns and understory from a seed at each tree location. Godot uses simpler triangles on the same baked vertices for distant oaks. `sprays.py` draws the four twig and leaf patterns that share one cutout texture. `weave.py` draws the hall runner and the bedroom and library rugs.
+- `grounds.py` places the paths and woods. `woodland.py` places the Blender collections and builds the undergrowth. `sprays.py` draws the four twig and leaf patterns that share one cutout texture. `weave.py` draws the hall runner and the bedroom and library rugs.
 - `tools/bake.cpp` uses Embree to trace moonlight, lamps and light coming through selected windows. Each light sends out rays to estimate a single diffuse bounce off nearby surfaces. This gives the banisters and doorway edges some light even when the fixture is out of sight. The bake checks for obstructions on both legs of the bounce. `pack.py` packs larger surfaces into a 4096² atlas and shades small props per vertex. `pack.gd` saves a compressed Godot scene. Rebuild with `bash tools/bake.sh` on Linux using Blender 4.3, Python 3.12, NumPy, Pillow, g++ with OpenMP and Embree 4 development files. For a quicker iteration use `QUALITY=2 DENSITY=18 bash tools/bake.sh`. Rerun with the defaults before committing both `art/estate.scn` and `art/light.png`. Their lightmap coordinates must match.
 - `tools/textures.py` optionally fetches CC0 scans from [Poly Haven](https://polyhaven.com/textures) and combines diffuse, normal and AO detail offline. The source asset IDs are listed in the script. `ornament.py` generates the wallpaper, rug, signage, clock face and cloud noise. `icon.py` draws the launcher icon. `sound.py` synthesizes looping wind, wood, clock and ember sounds. These optional scripts also use SciPy, Liberation Serif, curl and FFmpeg. The four paintings in `art/portraits.png` are original AI-generated artwork. Engine and plugin notices are in `notices/`.
 
@@ -120,4 +126,22 @@ Reproduce the desktop views on each revision with the same Godot version and ren
 
 ```sh
 godot --xr-mode off --audio-driver Dummy --resolution 1152x720 --fixed-fps 72 --script tools/views.gd -- gate stair gallery passage parlour blue study kitchen
+```
+
+### Tree rendering in v0.11
+
+The tree column counts submitted triangles for the garden oaks, their undergrowth and the skyline woods. The test subtracts a second frame with those groups masked from the same camera, preserving renderer LOD and room visibility. The full frame also includes the house, grounds and the v0.10 pickups. The figures below are single-view desktop results at 1152 × 720.
+
+| View | Trees v0.10 | Trees v0.11 | Full frame v0.10 | Full frame v0.11 | Calls v0.10 → v0.11 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Front gate | 523,870 | 171,081 | 1,539,367 | 1,186,578 | 362 → 363 |
+| West bay | 368,494 | 104,938 | 935,967 | 672,411 | 198 → 195 |
+| Roots | 310,630 | 81,560 | 397,537 | 168,467 | 42 → 42 |
+| Lower branches | 323,229 | 67,930 | 438,126 | 182,827 | 46 → 43 |
+| Carriage lamp | 301,365 | 69,048 | 387,504 | 155,187 | 35 → 34 |
+| Main stairs | 211,630 | 63,736 | 1,079,271 | 931,377 | 262 → 259 |
+| Upstairs passage | 170,322 | 72,817 | 589,021 | 491,516 | 178 → 181 |
+
+```sh
+godot --xr-mode off --audio-driver Dummy --resolution 1152x720 --fixed-fps 72 --script tools/views.gd -- --tree-cost gate oak root branches woods stair passage
 ```

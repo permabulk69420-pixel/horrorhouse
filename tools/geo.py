@@ -9,7 +9,6 @@ from math import cos, pi, sin, sqrt
 library = {}
 zones = defaultdict(lambda: defaultdict(list))
 bodies = defaultdict(list)
-sweeps = defaultdict(dict)
 near_only = defaultdict(set)
 lamps = []
 halos = []

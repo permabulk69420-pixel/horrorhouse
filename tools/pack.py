@@ -29,39 +29,6 @@ def sample(pts, norms):
     return w, h
 
 
-def distant_bark(segments):
-    """Join alternate samples of each sweep without disturbing tips, forks or UV seams.
-    Faces are ordered along the bough, then around the cross section.
-    """
-    out = []
-    base = 0
-    index = 0
-    for start, (sides, rows, steps, cap) in segments.items():
-        assert start == index
-
-        def corner(i, j):
-            end = i == rows
-            right = j == sides
-            a = base + 4 * ((i - end) * sides + j - right)
-            return a + (3 - right if end else right)
-
-        jumps = max(3, (sides + 1) // 2)
-        angles = [round(j * sides / jumps) for j in range(jumps + 1)]
-        for i in range(0, rows, steps):
-            for j, k in zip(angles, angles[1:]):
-                a, b = corner(i, j), corner(i, k)
-                c, d = corner(i + steps, k), corner(i + steps, j)
-                out.extend((a, c, b, a, d, c))
-        base += rows * sides * 4
-        index += rows * sides
-        if cap:
-            for j, k in zip(angles, angles[1:]):
-                out.extend((base, base + 3 * (k - 1) + 2, base + 3 * j + 1))
-            base += 3 * sides
-            index += sides
-    return index, np.array(out, np.int32)
-
-
 def moving_light(calc):
     """Sample the house bake from six directions on a half-metre grid.
 
@@ -193,13 +160,10 @@ def write(probes_only=False):
         i = 0
         for zone, mat, n, ids, lod in surfaces:
             v = data[i : i + n]
-            if mat == "bark" and zone in g.sweeps:
-                handled, lod = distant_bark(g.sweeps[zone])
-                assert handled == len(g.zones[zone][mat])
-                assert min(lod) >= 0 and max(lod) < n
             # Preserve sharp normals, colour changes and separate lightmap islands.
             if mat in (
                 "bark",
+                "oak_bark",
                 "gilt",
                 "crystal",
                 "porcelain",
