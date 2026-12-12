@@ -6,6 +6,7 @@ uniform sampler2D paint : source_color, filter_linear_mipmap_anisotropic, repeat
 uniform sampler2D relief : hint_normal, filter_linear_mipmap, repeat_disable;
 uniform sampler2D finish_map : filter_linear_mipmap, repeat_disable;
 uniform bool skin;
+uniform bool has_relief;
 varying vec3 ambient;
 varying vec3 gradient_x;
 varying vec3 gradient_y;
@@ -40,10 +41,13 @@ void fragment() {
     vec3 finish = texture(finish_map, UV).rgb;
     float roughness = skin ? finish.r : finish.g;
     float metal = skin ? 0. : finish.b;
-    vec2 xy = texture(relief, UV).rg * 2.0 - 1.0;
-    xy *= skin ? .30 : .88;
-    vec3 normal = normalize(mat3(TANGENT, BINORMAL, NORMAL) *
-        vec3(xy, sqrt(max(0.0, 1.0-dot(xy,xy)))));
+    vec3 normal = normalize(NORMAL);
+    if (has_relief) {
+        vec2 xy = texture(relief, UV).rg * 2.0 - 1.0;
+        xy *= skin ? .30 : .88;
+        normal = normalize(mat3(TANGENT, BINORMAL, NORMAL) *
+            vec3(xy, sqrt(max(0.0, 1.0-dot(xy,xy)))));
+    }
     vec3 n = mat3(INV_VIEW_MATRIX) * normal;
     vec3 eye = mat3(INV_VIEW_MATRIX) * VIEW;
     vec3 diffuse = max(ambient*.38, ambient + directional(n));

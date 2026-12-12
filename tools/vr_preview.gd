@@ -1,9 +1,11 @@
 extends SceneTree
-## Simulated controller transforms. Use --headless for the small rig check
-## or run with a display for three views of the same poses in the house.
+## Synthetic OpenXR-style trackers exercise the real XRController3D inputs.
+## With a display, also capture the same poses under the estate's lighting.
 var rig
 var cam: Camera3D
 var player: CharacterBody3D
+var panel
+var trackers: Array[XRControllerTracker] = []
 var failures := 0
 var render := DisplayServer.get_name() != "headless"
 
@@ -24,8 +26,30 @@ func picture(file: String, center: Vector3, offset: Vector3, fov: float):
     for i in 3:
         await RenderingServer.frame_post_draw
     root.get_texture().get_image().save_png("/tmp/morrow-" + file + ".png")
+    print(file, " ", Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME),
+        " triangles, ", Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), " calls")
+
+func track(i: int, frame: Transform3D):
+    # Exaggerate the device-specific pitch and offset of the forward ray.
+    # A regression to either unmodified input will visibly miss this frame.
+    var grip := frame.rotated_local(Vector3.RIGHT, deg_to_rad(63.))
+    trackers[i].set_pose(&"grip", grip, Vector3.ZERO, Vector3.ZERO, XRPose.XR_TRACKING_CONFIDENCE_HIGH)
+    trackers[i].set_pose(&"aim", frame.translated_local(Vector3(0,.036,-.07)),
+        Vector3.ZERO, Vector3.ZERO, XRPose.XR_TRACKING_CONFIDENCE_HIGH)
+    rig._track_hand(i)
+    check(rig.hands[i].visible and rig.hands[i].transform.is_equal_approx(frame), "Combined controller pose")
+
+func press(i: int, button := &"ax_button"):
+    trackers[i].set_input(button, true)
+    trackers[i].set_input(button, false)
+    rig._process(1.)
 
 func run():
+    for label in [&"left_hand", &"right_hand"]:
+        var t := XRControllerTracker.new()
+        t.name = label
+        XRServer.add_tracker(t)
+        trackers.append(t)
     var house = load("res://house.tscn").instantiate()
     root.add_child(house)
     player = house.get_node("Walker")
@@ -33,50 +57,87 @@ func run():
     player.position = Vector3(-3.35, 0, 3.32)
     rig = player.get_node("Origin/Hands")
     rig.prepare()
-    if render:
-        cam = Camera3D.new()
-        cam.near = .012
-        root.add_child(cam)
-        cam.current = true
-
+    cam = player.get_node("Origin/Head")
+    cam.near = .012
+    panel = cam.get_node("Performance")
+    check(not panel.visible and not panel.is_processing(), "Overlay hidden at launch")
     for i in 2:
-        var hand = rig.hands[i]
-        check(hand.joints.size() == 16, "Expected all finger tracks")
-        hand.visible = true
-        hand.position = Vector3(.26*i-.13, 1.50, -.39)
-        hand.rotation.z = (-1 if i else 1)*.92
+        check(rig.hands[i].joints.size() == 16, "Expected all finger tracks")
+        track(i, Transform3D(Basis(Vector3.BACK, (-1 if i else 1)*.92), Vector3(.26*i-.13, 1.50, -.39)))
     rig.update_visuals(1., Vector2(.24,.1), Vector2(.15,.1))
-    check(rig.active == rig.EMPTY, "Expected empty hands at launch")
+    check(rig.active == rig.EMPTY and not rig.beam.is_visible_in_tree(), "Expected empty hands at launch")
     await picture("hands",Vector3(0,1.50,-.39),Vector3(0,.25,.22),49)
 
     var origin := Vector3(.17, 1.59, -.36)
-    rig.hands[1].transform = Transform3D(Basis.IDENTITY, origin)
-    rig.hands[0].position = Vector3(-.30,1.14,-.27)
-    rig.cycle(1)
-    rig.update_visuals(1., Vector2.ZERO, Vector2.ZERO)
-    check(rig.items[0].visible and not rig.items[1].visible,"First selection")
+    var level := Transform3D(Basis.IDENTITY, origin)
+    var low := Transform3D(Basis.IDENTITY, Vector3(-.30,1.14,-.27))
+    track(1,level)
+    track(0,low)
+    trackers[1].invalidate_pose(&"aim")
+    press(1)
+    check(rig.items[0].visible and rig.items[0].transform.is_equal_approx(level),"Forward pose dropout")
     await picture("kite",origin+Vector3(0,.002,-.046),Vector3(-.332,.12,.058),34)
-    rig.cycle(1)
     for i in [1,0]:
-        if i == 0:
-            rig.cycle(i)
+        track(i,level)
+        track(1-i,level * rig.contacts[1])
+        trackers[1-i].set_input(&"grip",1.)
+        press(i)
         var other = rig.hands[1-i]
-        rig.hands[i].transform = Transform3D(Basis.IDENTITY,origin)
-        other.transform = rig.hands[i].transform * rig.contacts[1]
-        rig.update_visuals(1., Vector2.ONE, Vector2.ZERO)
         check(rig.items[1].visible and not rig.items[0].visible, "Second selection")
         var marker = rig.items[1].get_node("Display/Primary")
         check(marker.global_position.is_equal_approx(rig.hands[i].global_position), "Marker alignment")
         check(other.correction.is_equal_approx(rig.poses[1].Secondary[1-i].offset), "Second hand fit")
         if i == 1:
             await picture("jackal",origin+Vector3(0,.015,-.196),Vector3(-.57,.122,.15),53)
-        other.position += Vector3(.31,0,0)
-        rig.update_visuals(1., Vector2.ONE, Vector2.ZERO)
+        track(1-i,low)
+        rig._process(1.)
         check(other.correction.is_equal_approx(Transform3D.IDENTITY), "Release on separation")
-    rig.hands[0].visible = false
-    rig.update_visuals(1., Vector2.ZERO, Vector2.ZERO)
-    check(not rig.items[1].visible, "Hide when untracked")
-    rig.cycle(0)
+        trackers[1-i].set_input(&"grip",0.)
+    press(0)
+    check(rig.beam.is_visible_in_tree(), "Torch available on the left")
+    track(0,low)
+    track(1,level)
+    press(1)
+    check(rig.active == rig.RILL and rig.side == 1 and rig.beam.is_visible_in_tree(), "Torch transfer")
+    await picture("rill",origin,Vector3(-.27,.126,-.17),34)
+
+    # View along the darker upper hallway with identical camera placement.
+    player.position = Vector3(3.23,3.6,-6.92)
+    var forward := Basis.looking_at(Vector3(.77,-.11,.93))
+    var eye := Vector3(0,1.64,0)
+    track(1,Transform3D(forward,eye + forward * Vector3(.205,-.15,-.35)))
+    track(0,Transform3D(forward,eye + forward * Vector3(-.26,-.55,-.2)))
+    rig._process(1.)
+    var offset := forward * Vector3.BACK
+    var center := eye - offset
+    await picture("beam",center,offset,65)
+    press(1,&"by_button")
+    check(not rig.beam.is_visible_in_tree(), "B turns off light")
+    await picture("dark",center,offset,65)
+    press(1,&"by_button")
+    press(0,&"by_button")
+    check(panel.visible and panel.is_processing() and rig.beam.is_visible_in_tree(), "Independent toggles")
+    await picture("overlay",center,offset,65)
+    if render:
+        check(panel.values.size() == 4 and panel.values[2] != "0" and panel.values[3] != "0", "Viewport counters")
+        print("Panel ", panel.values)
+    press(0,&"by_button")
+    check(not panel.visible and not panel.is_processing(), "Y hides overlay")
+    trackers[1].invalidate_pose(&"grip")
+    rig._process(1.)
+    check(not rig.hands[1].visible and not rig.beam.is_visible_in_tree(), "Tracking loss hides torch")
+
+    player.position = Vector3(-3.35,0,3.32)
+    track(0,low)
+    track(1,level)
+    press(1)
+    check(rig.items[3].visible and not rig.beam.is_visible_in_tree(), "Last selection hides beam")
+    await picture("kestrel",origin+Vector3(0,.0,-.135),Vector3(-.47,.145,.111),43)
+    press(0)
+    check(rig.side == 0 and rig.active == 3, "Left transfer")
+    press(0)
     check(rig.active == rig.EMPTY, "Cycle back to empty")
+    for tracker in trackers:
+        XRServer.remove_tracker(tracker)
     print("Avatar checks completed with ", failures, " failures")
     quit(int(failures > 0))

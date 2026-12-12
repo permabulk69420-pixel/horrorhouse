@@ -29,6 +29,7 @@ static func surface(color: Texture2D, normal: Texture2D, finish: Texture2D, skin
     material.set_shader_parameter("rooms", ROOM_LIGHT)
     material.set_shader_parameter("paint", color)
     material.set_shader_parameter("relief", normal)
+    material.set_shader_parameter("has_relief", normal != null)
     material.set_shader_parameter("finish_map", finish)
     material.set_shader_parameter("skin", skin)
     return material
@@ -59,7 +60,7 @@ func setup(side: int) -> void:
         j.closed = closed[bone]
         joints.append(j)
 
-    # Skatepark authored the wrist at the origin. OpenXR reports the palm.
+    # Skatepark authored the wrist at the origin. Centre its socket on the controller.
     model.rotation.z = PI * (.5 if side == 0 else -.5)
     var bone := skeleton.find_bone("b_l_grip" if side == 0 else "b_r_grip")
     var bind: Transform3D = model.transform * skeleton.get_parent().transform * skeleton.transform

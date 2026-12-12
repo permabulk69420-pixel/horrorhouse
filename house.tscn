@@ -12,6 +12,7 @@
 [ext_resource type="AudioStream" path="res://art/clock.ogg" id="8"]
 
 [ext_resource type="Script" path="res://vr/rig.gd" id="9"]
+[ext_resource type="Script" path="res://vr/performance.gd" id="10"]
 
 [sub_resource type="CapsuleShape3D" id="Capsule"]
 radius = 0.22
@@ -53,6 +54,11 @@ current = true
 near = 0.045
 far = 95.0
 current = true
+
+[node name="Performance" type="MeshInstance3D" parent="Walker/Origin/Head"]
+visible = false
+position = Vector3(-0.34, 0.335, -1.2)
+script = ExtResource("10")
 
 [node name="Left" type="XRController3D" parent="Walker/Origin"]
 tracker = &"left_hand"

@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode unshaded, fog_disabled;
+render_mode ambient_light_disabled, diffuse_lambert, specular_disabled, fog_disabled;
 
 uniform sampler2D surface : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D irradiance : repeat_disable, filter_linear;
@@ -48,5 +48,11 @@ void fragment(){
     // Low ground mist outside only. No distance haze down interior corridors.
     float mist = (1.-smoothstep(-.59,-.12,world_pos.y))*smoothstep(5.,28.,d);
     float fog = max(mist*.49,smoothstep(27.,64.,d));
-    ALBEDO = mix(col,vec3(.015,.028,.051),fog);
+    // The existing night bake is independent of scene lights. Only the
+    // handheld spot adds diffuse light, with its own cone and shadow map.
+    EMISSION = mix(col,vec3(.015,.028,.051),fog);
+    // Small details have prelit vertex colours. Preserve their hue and
+    // recover enough reflectance for them to show up under the torch.
+    vec3 tint = mix(base / max(.25, max(max(base.r,base.g),base.b)), base, COLOR.a);
+    ALBEDO = mode == 1 ? vec3(0.) : clamp(tex * tint, vec3(0.), vec3(1.));
 }

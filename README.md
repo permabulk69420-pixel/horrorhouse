@@ -14,9 +14,18 @@ These are development builds using the release runtime. Fresh CI machines genera
 
 ## Controller hands
 
-You start with empty hands. Press **A** on the right controller or **X** on the left to cycle through Kite, Jackal and empty. Press the other controller’s button to transfer the current prop. With Jackal selected, squeeze the free controller’s grip near the second contact point to blend in the two-hand pose. Let go or move away to return to the free pose.
+You start with empty hands. The torch and the performance overlay are both hidden.
 
-These are cosmetic props. The animated hands follow the Touch controllers. Optical hand tracking is off.
+| Control | Result |
+| --- | --- |
+| **A** on the right or **X** on the left | Cycle through Kite → Jackal → Rill torch → Kestrel machete → empty. Press the opposite side’s button to transfer the current prop. |
+| **B** | Switch the Rill beam on or off when the torch is selected in either hand. The beam starts on the first time the torch appears. |
+| **Y** or **F3** on desktop | Toggle the performance overlay. |
+| Free controller grip | Blend into the second hand pose near Jackal’s other marker. Release or move away to detach. |
+
+The avatar uses the Touch controllers. As described in [Godot’s OpenXR action map guide](https://docs.godotengine.org/en/stable/tutorials/xr/xr_action_map.html), the orientation of the `grip` pose varies across devices. The hands combine the position of `grip` with the orientation of `aim` in the same tracking space. When the forward pose drops out, the last relative rotation follows the controller until tracking resumes. Optical hand tracking is off.
+
+The Rill light follows its model’s `Beam_Origin`. The light and model disappear together on tracking loss or when switching props. The remaining props are visual only.
 
 ## Explore the estate
 
@@ -46,11 +55,11 @@ On a machine with a display, `godot --xr-mode off --audio-driver Dummy --script 
 
 ## Avatar assets and poses
 
-The hand models, animations and skin textures come from the [Skatepark Godot project](https://github.com/permabulk69420-pixel/Skatepark-godot/tree/c8823eba50a3092c5395ead235f7e8761640e623) on branch `ccr-c564a031-w67ts5`. The [skin provenance and CC0 notice](notices/hand_skin/) apply to the skin assets. The two Blender props were supplied separately. `tools/export_prop.py` exports their static geometry, maps and authored markers. The original prop files stay outside the project.
+The hand models, animations and skin textures come from the [Skatepark Godot project](https://github.com/permabulk69420-pixel/Skatepark-godot/tree/c8823eba50a3092c5395ead235f7e8761640e623) on branch `ccr-c564a031-w67ts5`. The [skin provenance and CC0 notice](notices/hand_skin/) apply to the skin assets. The two Blender props were supplied separately. `tools/export_prop.py` exports their static geometry, maps and authored markers. The two Blender source files stay outside the project. The supplied Rill-04 and Kestrel-07 GLBs live in `vr/props` with their authored markers and extracted texture maps.
 
 The offline solver deforms each hand against the imported mesh and saves separate left and right poses. To regenerate `vr/poses.json`, install NumPy and SciPy and run `OPENBLAS_NUM_THREADS=1 python3 tools/fit_avatar.py` from the project root. Godot blends the saved poses at runtime. The house bake also writes `vr/room_light.png`, which lights the avatar as it moves between rooms.
 
-Run `godot --headless --xr-mode off --script tools/vr_preview.gd` to check the avatar with simulated controller transforms. Omit `--headless` on a machine with a display to capture three views under `/tmp/morrow-*.png`.
+Run `godot --headless --xr-mode off --script tools/vr_preview.gd` to check the avatar, control mappings and tracking loss with simulated XR trackers. Omit `--headless` on a machine with a display to capture the poses, beam and overlay under `/tmp/morrow-*.png`.
 
 ## Furniture in Blender
 
@@ -73,5 +82,7 @@ Save edits to the Blender file and run `bash tools/bake.sh` to rebuild the estat
 - `tools/textures.py` optionally fetches CC0 scans from [Poly Haven](https://polyhaven.com/textures) and combines diffuse, normal and AO detail offline. The source asset IDs are listed in the script. `ornament.py` generates the wallpaper, rug, signage, clock face and cloud noise. `icon.py` draws the launcher icon. `sound.py` synthesizes looping wind, wood, clock and ember sounds. These optional scripts also use SciPy, Liberation Serif, curl and FFmpeg. The four paintings in `art/portraits.png` are original AI-generated artwork. Engine and plugin notices are in `notices/`.
 
 ## Performance checks
+
+The overlay updates twice a second. FPS and milliseconds per frame come from the number of frames Godot draws over elapsed wall time. These are application frame intervals. They include time spent waiting for presentation. Triangles and draw calls come from Godot’s visible and shadow counters for the latest main viewport frame, excluding the 2D text viewport. The renderer determines which passes it reports. When hidden, the panel stops sampling and redrawing.
 
 The build requests 72 Hz when advertised and medium fixed foveation, with 2× MSAA and the OpenGL Compatibility renderer. SpaceWarp is off. With the controller hands hidden, the busiest sampled desktop view drew 1,761,364 triangles in 472 draw calls looking in from the gate at 1152 × 720. Godot counts the primitives submitted for each frame. The meshes here all use triangles, so a primitive counts as one rendered triangle. These figures are for a single desktop view. On Quest, check frame time and compositor drops with OVR Metrics Tool. A native 72 Hz frame has about 13.9 ms.

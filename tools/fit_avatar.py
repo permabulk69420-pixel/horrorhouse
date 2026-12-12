@@ -23,7 +23,7 @@ JOINTS = (
 class GLB:
     """Read the uncompressed, tightly packed glTF accessors used in this project."""
 
-    def __init__(self, path):
+    def __init__(self, path, mesh_name=None):
         with open(path, "rb") as f:
             magic, version, _, size, kind = struct.unpack("<4s3I4s", f.read(20))
             assert magic == b"glTF" and version == 2 and kind == b"JSON"
@@ -32,7 +32,14 @@ class GLB:
             assert kind == b"BIN\0"
             self.bin = f.read(size)
         self.nodes = self.doc["nodes"]
-        primitive = self.doc["meshes"][0]["primitives"][0]
+        mesh_id = 0
+        if mesh_name:
+            node = next(n for n in self.nodes if n["name"] == mesh_name)
+            # The supplied GLBs store these vertices directly in the parent
+            # marker space. Don't silently fit a transformed mesh as-is.
+            assert not {"translation", "rotation", "scale", "matrix"}.intersection(node)
+            mesh_id = node["mesh"]
+        primitive = self.doc["meshes"][mesh_id]["primitives"][0]
         self.attr = primitive["attributes"]
         self.faces = self.array(primitive["indices"]).reshape(-1, 3)
         self.v = self.array(self.attr["POSITION"]).astype(float)
@@ -217,14 +224,19 @@ def solve(avatar, surface, seed, starts, mirrored=None):
 
 if __name__ == "__main__":
     avatars = {k: Avatar(k) for k in ("Left", "Right")}
+    # Original GLBs with embedded maps and an authored grip at the origin.
+    imports = {"rill": ("Rill-04.glb", "Housing"), "kestrel": ("Kestrel-07.glb", "Kestrel_Art")}
     library = {}
     for name, marker, seed in [
         ("jackal", "Primary", ([6, 9, -6], [-0.60, 0.28, 0], [0.68, 0.33, 0.679, 0.713, 0.739])),
         ("jackal", "Secondary", ([0, -6, 0], [-np.pi / 2, 0, -np.pi / 2], [0.62, 0.64, 0.657, 0.673, 0.699])),
         ("kite", "Primary", ([2, -5, 2], [-0.10, 0, 0], [0.712, 0.696, 0.772, 0.783, 0.792])),
+        ("rill", "Primary", ([0, -3, 6], [-1.40, 0, -1.87], [0.71, 0.79, 0.81, 0.83, 0.84])),
+        ("kestrel", "Primary", ([0, -3, 3], [-1.40, 0, -1.87], [0.71, 0.76, 0.78, 0.80, 0.82])),
     ]:
-        geometry = GLB(BASE / "props" / name / "visual.glb")
-        surface = Surface(geometry, marker)
+        source, mesh = imports.get(name, ("visual.glb", None))
+        geometry = GLB(BASE / "props" / name / source, mesh)
+        surface = Surface(geometry, "Grip_Primary" if mesh else marker)
         records = []
         for side, avatar in avatars.items():
             print(name, marker, side, end=" ", flush=True)
