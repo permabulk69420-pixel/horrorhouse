@@ -41,6 +41,21 @@ func test():
     await route("drive to gallery",player.position,[Vector3(0,0,10),Vector3(0,0,4),Vector3(0,3.6,-6.5)])
     await route("down to drive",Vector3(0,3.62,-6.5),[Vector3(0,0,4.55),Vector3(0,-.6,15)])
     await route("rear exit",Vector3(0,.02,-6.5),[Vector3(0,-.6,-17.4)])
+    await route("carriage drive to barn", Vector3(0,-.58,28.6), [
+        Vector3(-6,-.6,28.1),Vector3(-16,-.6,26.3),Vector3(-23,-.6,22.7),
+        Vector3(-28,-.6,15.5),Vector3(-29.6,-.6,-4),Vector3(-33,-.6,-16),
+        Vector3(-33,-.57,-27.6)])
+    await route("hayloft up and down", Vector3(-33,-.55,-27.6), [
+        Vector3(-37.251,-.57,-27.6),Vector3(-37.251,2.65,-36.44),
+        Vector3(-37.251,-.57,-27.6)])
+    await route("through workshop to garden path", Vector3(-33,-.55,-31.44), [
+        Vector3(-24.44,-.57,-31.44),Vector3(-24.44,-.57,-30.4),
+        Vector3(-19.24,-.6,-30.4),Vector3(-17.8,-.6,-26.6),Vector3(-12,-.6,-27.2),
+        Vector3(-4,-.6,-27.9),Vector3(3,-.6,-25.9),Vector3(12,-.6,-26.6)])
+    await route("garden aisles to wicket", Vector3(19,-.58,-23), [
+        Vector3(19,-.6,-28.8),Vector3(15,-.6,-28.8),Vector3(23,-.6,-28.8),
+        Vector3(19,-.6,-28.8),Vector3(19,-.6,-34.1),Vector3(16.1,-.6,-40.1),
+        Vector3(11.49,-.6,-46),Vector3(12,-.6,-57.6)])
     for y in [0.,3.6]:
         var floor_name = "ground" if y == 0. else "upper"
         var front = 5.45 if y == 0. else 5.15
@@ -106,6 +121,12 @@ func test():
         if not item.name.begins_with("Geometry"):continue
         for i in item.mesh.get_surface_count():
             var mat = item.mesh.surface_get_material(i)
+            if mat.resource_name in ["fieldstone","barnwood"] and not mat.get_shader_parameter("relief"):
+                push_error("Missing relief map in "+str(item.get_path()))
+                failures += 1
+            if mat.resource_name == "lawn" and (not mat.get_shader_parameter("track") or not mat.get_shader_parameter("gravel")):
+                push_error("Missing lane textures")
+                failures += 1
             if mat.resource_name in ["pane","twig"]:
                 var sampler = "twigs" if mat.resource_name == "twig" else "dust"
                 if not mat.get_shader_parameter(sampler):

@@ -33,13 +33,19 @@ The Rill light follows its model’s `Beam_Origin` with a 23° half-angle and a 
 
 ## Explore the estate
 
+The stone wall now encloses 85 × 90 metres. Turn left just inside the iron gate and follow the gravel wheel tracks past the oaks. Both carriage doors stand open. Climb the stairs on the left to reach the hayloft, or walk through the doorway on the right to the workshop. Its side exit connects to the path behind the house.
+
+The kitchen garden sits beyond the east wing. There are four raised beds, two trellises and a pair of casks. The beds are scenery for now. The path continues north to a closed timber gate.
+
+![The barn, loft, workshop, hay cart, kitchen garden and service gate in Godot](docs/grounds.jpg)
+
 From the parlour, walk into the music room overlooking the drive. From the library, take the garden walk to the north wing for billiards and the study. The scullery and pantry sit off the kitchen in the east wing.
 
 Upstairs there are five bedrooms and a nursery. The Blue room has a private sitting room over the music room, a dressing area and a bathroom. Follow the long gallery north for the Fern and twin bedrooms and a shared bath, or east for the Rose bedroom and another bath. The Gold room and nursery each open onto the landing.
 
 The 21 doors stand open on separate hinge nodes. The walkthrough has no inventory, puzzles or enemies.
 
-[View the scale floor plan](docs/plan.svg) · [See the previous build’s close-ups of the fittings](docs/details.jpg)
+[Grounds map](docs/grounds.svg) · [View the scale floor plan](docs/plan.svg) · [See the previous build’s close-ups of the fittings](docs/details.jpg)
 
 ![The stairs, balconies, halls, parlour and dining room in Godot](docs/rooms.jpg)
 
@@ -79,9 +85,18 @@ The eight asset collections are the editable source. Their collection offsets ma
 
 Save edits to the Blender file and run `bash tools/bake.sh` to rebuild the estate. The exported game uses the baked scene, so the Blender file stays out of the APK.
 
+## Carriage house and grounds
+
+[CarriageHouse.blend](art_source/CarriageHouse.blend) has editable collections for the barn, its two doors, framing, loft, roof and workshop. The hay cart occupies the east bay. The wheel, cask, hay bale, raised bed, pier and wicket collections alongside the building are reusable. Each collection offset is its placement origin. The Blender file references textures under `../art`. Save edits and run `bash tools/bake.sh`. Running `tools/carriage.py` in Blender recreates the source and overwrites manual edits.
+
+- `tools/export_carriage.py` reads the evaluated Blender meshes, UVs, lamps and collision markers. The game only needs the baked Godot scene.
+- `tools/outbuildings.py` places the barn and kit pieces. `BEDS` gives the four plot centres in metres at garden level. Each bed has a 3.2 × 1.4 m timber frame.
+- `tools/paths.py` generates the gravel, wheel wear and ground variation mask. The ground is a single surface. `landscape.gdshader` also shades the 2K stone and plank materials with packed tangent normals and roughness.
+- The CC0 scans come from Poly Haven’s [Castle Brick 01](https://polyhaven.com/a/castle_brick_01), [Old Planks 02](https://polyhaven.com/a/old_planks_02), [Leaf Scattered Gravel](https://polyhaven.com/a/leaf_scattered_gravel) and [Withered Grass](https://polyhaven.com/a/withered_grass).
+
 ## Oaks in Blender
 
-[Oaks.blend](art_source/Oaks.blend) contains ten individually shaped garden oaks in their estate positions, plus five skyline variants used for the 86 trees beyond the fence. Each garden tree has a fused sculpt for its roots, trunk and main forks, a separate upper crown and fixed twig cutouts. The cutouts flex slightly at the tips and thin out at grazing angles using a shared viewpoint for both eyes. The bark texture combines diffuse, ambient occlusion and normal detail from Poly Haven’s [Jolcham Oak Bark 01](https://polyhaven.com/a/jolcham_oak_bark_01) scan (CC0).
+[Oaks.blend](art_source/Oaks.blend) contains ten individually shaped garden oaks in their estate positions, plus five skyline variants used for the 86 trees beyond the wall. The expanded garden reuses the ten oaks at different scales and rotations for ten more trees. Each garden tree has a fused sculpt for its roots, trunk and main forks, a separate upper crown and fixed twig cutouts. The cutouts flex slightly at the tips and thin out at grazing angles using a shared viewpoint for both eyes. The bark texture combines diffuse, ambient occlusion and normal detail from Poly Haven’s [Jolcham Oak Bark 01](https://polyhaven.com/a/jolcham_oak_bark_01) scan (CC0).
 
 Edit the collections in Blender 4.3 and run `bash tools/bake.sh` from the project root. `tools/export_trees.py` reads the saved meshes and their UVs. The collection offset marks the tree base. The game uses a lighter index buffer at a distance for the garden trees and a single 578-triangle silhouette per skyline tree. `tools/oaks.py` recreates the original Blender source from scratch and overwrites edits if run manually.
 
@@ -92,7 +107,7 @@ Edit the collections in Blender 4.3 and run `bash tools/bake.sh` from the projec
 - `art/estate.scn` is generated. Instantiate it in another scene or edit the generators for permanent changes. Each room has batched meshes and solid collision. The `Door_*` pivots contain both leaf geometry and collision. Before adding interactive doors, account for the static shadows baked in their open positions.
 - `tools/workshop.py` imports the asset collections, then combines them with the vase, rocking horse and rolled-rim bathtub from the Blender script. `house.py`, `wings.py`, `rooms.py` and `details.py` lay out the architecture and furnishings. `craft.py` shapes the tableware, tap fittings, sconces and chandeliers. `test_geometry.py` checks vessel and tread closure, the curved gate rail and duplicate stair faces during a bake. Run `python3 tools/plan.py` after baking to redraw the plan from the collision data.
 - `grounds.py` places the paths and woods. `woodland.py` places the Blender collections and builds the undergrowth. `sprays.py` draws the four twig and leaf patterns that share one cutout texture. `weave.py` draws the hall runner and the bedroom and library rugs.
-- `tools/bake.cpp` uses Embree to trace moonlight, lamps and light coming through selected windows. Each light sends out rays to estimate a single diffuse bounce off nearby surfaces. This gives the banisters and doorway edges some light even when the fixture is out of sight. The bake checks for obstructions on both legs of the bounce. `pack.py` packs larger surfaces into a 4096² atlas and shades small props per vertex. `pack.gd` saves a compressed Godot scene. Rebuild with `bash tools/bake.sh` on Linux using Blender 4.3, Python 3.12, NumPy, Pillow, g++ with OpenMP and Embree 4 development files. For a quicker iteration use `QUALITY=2 DENSITY=18 bash tools/bake.sh`. Rerun with the defaults before committing both `art/estate.scn` and `art/light.png`. Their lightmap coordinates must match.
+- `tools/bake.cpp` uses Embree to trace moonlight, lamps and light coming through selected windows. Each light sends out rays to estimate a single diffuse bounce off nearby surfaces. This gives the banisters and doorway edges some light even when the fixture is out of sight. The bake checks for obstructions on both legs of the bounce. `pack.py` packs larger surfaces into a 4096² atlas and shades small props per vertex. `pack.gd` saves a compressed Godot scene. Rebuild with `bash tools/bake.sh` on Linux using Blender 4.3, Python 3.12, NumPy, Pillow, g++ with OpenMP and Embree 4 development files. For a quicker iteration use `QUALITY=2 DENSITY=18 bash tools/bake.sh`. Rerun with the defaults before committing `art/estate.scn`, `art/light.png` and `vr/room_light.png` together. Their lightmap coordinates must match.
 - `tools/textures.py` optionally fetches CC0 scans from [Poly Haven](https://polyhaven.com/textures) and combines diffuse, normal and AO detail offline. The source asset IDs are listed in the script. `ornament.py` generates the wallpaper, rug, signage, clock face and cloud noise. `icon.py` draws the launcher icon. `sound.py` synthesizes looping wind, wood, clock and ember sounds. These optional scripts also use SciPy, Liberation Serif, curl and FFmpeg. The four paintings in `art/portraits.png` are original AI-generated artwork. Engine and plugin notices are in `notices/`.
 
 ## Room and floor visibility
@@ -102,6 +117,8 @@ The whole estate stays loaded. Solid wall and floor sections hide groups of mesh
 `bash tools/bake.sh` runs `tools/visibility.py` and `tools/visibility.cpp` to calculate visibility from the structural collision spans. Then `tools/pack.gd` batches surfaces with similar sightlines and embeds the table in `art/estate.scn`. Rebake after editing the layout or moving static objects.
 
 `visibility.gd` looks up the tracked camera position in 0.75 m cells across seven height bands. Both eyes use the same result. Each cell extends 21 cm past its boundaries to allow for stereo, head motion and a 7.5 cm buffer against rapid switching. The torch gets its own lookup so hidden objects can still cast shadows around a corner. Outside the grid, the game restores all groups.
+
+Outdoor cells away from the buildings share conservative bounds. In the mist, small undergrowth, wall foliage and barn contents also have distance limits. The building and tree silhouettes stay visible. The offline bake covers the enlarged property, including the loft and workshop.
 
 ## Performance checks
 
@@ -144,4 +161,26 @@ The tree column counts submitted triangles for the garden oaks, their undergrowt
 
 ```sh
 godot --xr-mode off --audio-driver Dummy --resolution 1152x720 --fixed-fps 72 --script tools/views.gd -- --tree-cost gate oak root branches woods stair passage
+```
+
+
+### First grounds expansion (v0.12)
+
+The wall encloses 7,650 m², up from about 2,991 m². These single-camera desktop counts use the same 1152 × 720 resolution as v0.11, with culling enabled. The Quest overlay is the place to measure headset performance.
+
+| View | Triangles submitted | Draw calls |
+| --- | ---: | ---: |
+| Front gate | 1,336,236 | 424 |
+| West lane | 356,816 | 128 |
+| Barn exterior | 251,549 | 84 |
+| Barn entrance | 173,799 | 69 |
+| Loft looking towards the door | 994,109 | 343 |
+| Workshop | 153,530 | 54 |
+| Beds looking towards the house | 1,196,019 | 378 |
+| Rear wicket | 47,382 | 21 |
+| Main staircase | 1,034,286 | 291 |
+| Upper passage | 508,009 | 187 |
+
+```sh
+godot --xr-mode off --audio-driver Dummy --resolution 1152x720 --fixed-fps 72 --script tools/views.gd -- gate lane carriage barn hayloft bench garden wicket stair passage
 ```

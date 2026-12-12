@@ -174,8 +174,8 @@ func tick(delta: float) -> void:
     if cycle_time > 0.:
         cycle_time = maxf(0., cycle_time - delta)
         slide(.5 - .5*cos(TAU * cycle_time / CYCLE_TIME))
-    if owner_hand == -1 and (global_position.y < -2. or absf(global_position.x)>26.5 or
-            global_position.z < -26.5 or global_position.z > 32.):
+    if owner_hand == -1 and (global_position.y < -2. or global_position.x < -50.6 or global_position.x > 35.6 or
+            global_position.z < -59.1 or global_position.z > 32.1):
         global_transform = home
         linear_velocity = Vector3.ZERO
         angular_velocity = Vector3.ZERO

@@ -1,0 +1,166 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="1220" viewBox="0 0 1120 1220">
+<title>Morrow House grounds, 85 by 90 metres</title>
+<defs>
+  <pattern id="plots" width="50" height="50" patternUnits="userSpaceOnUse">
+    <path d="M0 0H50M0 0V50" stroke="#243336" fill="none" stroke-width="1"/>
+  </pattern>
+  <pattern id="beds" width="3" height="3" patternUnits="userSpaceOnUse">
+    <path d="M0 2H3" stroke="#af8053" stroke-width="1.3"/>
+  </pattern>
+  <g id="oak" fill="#1b302e" stroke="#577364" stroke-width=".08">
+    <path d="M-3.1 -1.4Q-2.96 -2.8 -1.56 -2.5 Q-.3 -4 1.1 -2.68Q2.52 -2.8 2.63 -1.31Q3.56 -.58 2.74 .34Q3.41 1.78 1.94 1.99Q1.83 3.3 .33 2.76 Q-.48 3.47 -1.27 2.58 Q-2.6 2.65 -2.68 1.33Q-3.88 .07 -2.68 -.64Z"/>
+    <path d="M-2 -1.53L.02 0 1.52 -1.65M-.11 -2.16L0 0 -1.34 1.86M-2.44 .26L0 0 1.52 .95 1.87 1.65M1.52 .95L2.48 .86M-1.13 -.89L-1.18 -1.78M0 0L.62 1.97M.93 -1.05L2.13 -.757" fill="none"/>
+    <circle r=".38" fill="#102222"/>
+  </g>
+</defs>
+<rect width="1120" height="1220" fill="#101a21"/>
+<g stroke="#716346" fill="none"><rect x="23" y="23" width="1074" height="1174"/><rect x="29" y="29" width="1062" height="1162"/></g>
+<g font-family="Liberation Serif,serif" text-anchor="middle" fill="#ebdfbf">
+<text x="560" y="91" font-size="46" letter-spacing="8">MORROW HOUSE</text>
+<text x="560" y="130" font-size="17" fill="#e5b278" letter-spacing="6">THE GROUNDS</text>
+</g>
+<rect x="135" y="193" width="850" height="900" fill="#172526"/>
+<rect x="135" y="193" width="850" height="900" fill="url(#plots)"/>
+<g transform="translate(635 778) scale(10)">
+<g stroke="#696854" fill="none" stroke-linecap="round" stroke-linejoin="round">
+<path stroke-width="3.3" d="M0 31.51V13"/>
+<path stroke-width="3.46" d="M0 26.7 Q-5 29 -10 27.5 C-23 25 -28.5 19 -29.7 6 S-32.94 -12 -33 -25"/>
+<path stroke-width="2.33" d="M-32 -18.8 C-15 -20 -18 -32 3 -25.9 Q8 -25 16 -28.8"/>
+<path stroke-width="1.77" d="M-22.8 -30.43 Q-15.4 -30.4 -19 -23.4 M0 -13.6 Q0 -19 1.5 -19.9 T3 -25.9"/>
+<path stroke-width="1.94" d="M1.5 -19.9 Q6 -24 14 -21.6 T19 -27 L19 -34 C19 -41 10 -44 11.49 -49 L12 -58.49"/>
+<path stroke-width="1.36" d="M14.4 -25.92H23.6M14.4 -28.8H23.6M14.4 -31.66H23.6"/>
+</g>
+<path d="M-1.81 31.51H-50V-58.49H10.82M13.18 -58.49H35V31.51H1.81" stroke="#c3bba1" stroke-width=".59" fill="none"/>
+<g fill="#c3bba1">
+<rect x="34.56" y="31.07" width=".88" height=".88"/>
+<rect x="29.05" y="31.07" width=".88" height=".88"/>
+<rect x="23.53" y="31.07" width=".88" height=".88"/>
+<rect x="18.02" y="31.07" width=".88" height=".88"/>
+<rect x="12.51" y="31.07" width=".88" height=".88"/>
+<rect x="7.00" y="31.07" width=".88" height=".88"/>
+<rect x="-8.37" y="31.07" width=".88" height=".88"/>
+<rect x="-14.38" y="31.07" width=".88" height=".88"/>
+<rect x="-20.39" y="31.07" width=".88" height=".88"/>
+<rect x="-26.40" y="31.07" width=".88" height=".88"/>
+<rect x="-32.41" y="31.07" width=".88" height=".88"/>
+<rect x="-38.42" y="31.07" width=".88" height=".88"/>
+<rect x="-44.43" y="31.07" width=".88" height=".88"/>
+<rect x="-50.44" y="31.07" width=".88" height=".88"/>
+<rect x="-50.44" y="25.45" width=".88" height=".88"/>
+<rect x="-50.44" y="19.82" width=".88" height=".88"/>
+<rect x="-50.44" y="14.20" width=".88" height=".88"/>
+<rect x="-50.44" y="8.57" width=".88" height=".88"/>
+<rect x="-50.44" y="2.95" width=".88" height=".88"/>
+<rect x="-50.44" y="-2.68" width=".88" height=".88"/>
+<rect x="-50.44" y="-8.30" width=".88" height=".88"/>
+<rect x="-50.44" y="-13.93" width=".88" height=".88"/>
+<rect x="-50.44" y="-19.55" width=".88" height=".88"/>
+<rect x="-50.44" y="-25.18" width=".88" height=".88"/>
+<rect x="-50.44" y="-30.80" width=".88" height=".88"/>
+<rect x="-50.44" y="-36.43" width=".88" height=".88"/>
+<rect x="-50.44" y="-42.05" width=".88" height=".88"/>
+<rect x="-50.44" y="-47.68" width=".88" height=".88"/>
+<rect x="-50.44" y="-53.30" width=".88" height=".88"/>
+<rect x="-50.44" y="-58.93" width=".88" height=".88"/>
+<rect x="-44.91" y="-58.93" width=".88" height=".88"/>
+<rect x="-39.38" y="-58.93" width=".88" height=".88"/>
+<rect x="-33.85" y="-58.93" width=".88" height=".88"/>
+<rect x="-28.33" y="-58.93" width=".88" height=".88"/>
+<rect x="-22.80" y="-58.93" width=".88" height=".88"/>
+<rect x="-17.27" y="-58.93" width=".88" height=".88"/>
+<rect x="-11.74" y="-58.93" width=".88" height=".88"/>
+<rect x="-6.21" y="-58.93" width=".88" height=".88"/>
+<rect x="-0.68" y="-58.93" width=".88" height=".88"/>
+<rect x="4.85" y="-58.93" width=".88" height=".88"/>
+<rect x="10.38" y="-58.93" width=".88" height=".88"/>
+<rect x="12.74" y="-58.93" width=".88" height=".88"/>
+<rect x="18.20" y="-58.93" width=".88" height=".88"/>
+<rect x="23.65" y="-58.93" width=".88" height=".88"/>
+<rect x="29.11" y="-58.93" width=".88" height=".88"/>
+<rect x="34.56" y="-58.93" width=".88" height=".88"/>
+<rect x="34.56" y="-53.30" width=".88" height=".88"/>
+<rect x="34.56" y="-47.68" width=".88" height=".88"/>
+<rect x="34.56" y="-42.05" width=".88" height=".88"/>
+<rect x="34.56" y="-36.43" width=".88" height=".88"/>
+<rect x="34.56" y="-30.81" width=".88" height=".88"/>
+<rect x="34.56" y="-25.18" width=".88" height=".88"/>
+<rect x="34.56" y="-19.56" width=".88" height=".88"/>
+<rect x="34.56" y="-13.93" width=".88" height=".88"/>
+<rect x="34.56" y="-8.31" width=".88" height=".88"/>
+<rect x="34.56" y="-2.68" width=".88" height=".88"/>
+<rect x="34.56" y="2.94" width=".88" height=".88"/>
+<rect x="34.56" y="8.57" width=".88" height=".88"/>
+<rect x="34.56" y="14.19" width=".88" height=".88"/>
+<rect x="34.56" y="19.82" width=".88" height=".88"/>
+<rect x="34.56" y="25.44" width=".88" height=".88"/>
+</g>
+<g fill="#344651" stroke="#ded3ad" stroke-width=".23">
+<path d="M-13.5 -23H-4.5V-12.6H22.3V-4.5H13.5V9H12.2L10.32 12.16H7.68L5.8 9H5.5V12.5H-4.5V15.2H-5.82L-7.7 18.36H-10.3L-12.18 15.2H-13.5Z"/>
+<path d="M-2.4 -12.6V-14.72H2.4V-12.6M-4.5 9H5.5"/>
+<path d="M-35 -25H-39V-41H-27V-25H-31"/>
+<path d="M-22.2 -29.48V-27.84H-27V-38.16H-22.2V-31.31"/>
+<path d="M-27 -32.69V-30.19" stroke="#344651" stroke-width=".34"/>
+<g fill="none" stroke="#aaac9c" stroke-width=".13">
+<path stroke-dasharray=".62 .38" d="M-39 -35.23H-38M-36.46 -35.23H-27"/>
+<path d="M-38 -35.23V-28.71H-36.46V-35.23M-38 -34.73h1.54M-38 -34.23h1.54M-38 -33.73h1.54M-38 -33.23h1.54M-38 -32.73h1.54M-38 -32.23h1.54M-38 -31.73h1.54M-38 -31.23h1.54M-38 -30.73h1.54M-38 -30.23h1.54M-38 -29.73h1.54M-38 -29.23h1.54"/>
+<path d="M25.6 -34.4L24.41 -33.44"/>
+</g>
+</g>
+<g stroke="#dbaa67" fill="none" stroke-width=".37">
+<path d="M-1.9 31.51H1.9 M10.82 -58.49H13.18 M-35 -25l-.76 1.94 M-31 -25l.76 1.94 M-27 -32.69V-30.19 M-22.2 -29.48V-31.31M-1 12.5H1M-1 -14.72H1"/>
+<path stroke-width=".147" d="M13.29 -25.62V-32.05M24.71 -25.62V-32.05M14 -33.37H17.8M20.1 -33.37H24"/>
+</g>
+<g fill="url(#beds)" stroke="#dbaa67" stroke-width=".16">
+<rect x="14.55" y="-28.06" width="3.2" height="1.4"/>
+<rect x="14.55" y="-30.93" width="3.2" height="1.4"/>
+<rect x="20.25" y="-28.06" width="3.2" height="1.4"/>
+<rect x="20.25" y="-30.93" width="3.2" height="1.4"/>
+</g>
+<use href="#oak" transform="translate(-15.79 20.95) rotate(691) scale(0.87)"/>
+<use href="#oak" transform="translate(10.14 18.57) rotate(612) scale(0.97)"/>
+<use href="#oak" transform="translate(-6.28 24.37) rotate(804) scale(0.92)"/>
+<use href="#oak" transform="translate(7.92 25.28) rotate(834) scale(0.82)"/>
+<use href="#oak" transform="translate(-20.61 6.21) rotate(204) scale(1.02)"/>
+<use href="#oak" transform="translate(19.84 7.89) rotate(260) scale(0.80)"/>
+<use href="#oak" transform="translate(22.78 0.77) rotate(25) scale(0.72)"/>
+<use href="#oak" transform="translate(-18.63 -11.30) rotate(-372) scale(0.78)"/>
+<use href="#oak" transform="translate(8.12 -18.91) rotate(-624) scale(0.90)"/>
+<use href="#oak" transform="translate(-1.18 -22.93) rotate(-756) scale(0.81)"/>
+<use href="#oak" transform="translate(-39.36 16.29) rotate(537) scale(0.80)"/>
+<use href="#oak" transform="translate(-24.11 -6.61) rotate(-218) scale(0.82)"/>
+<use href="#oak" transform="translate(-38.98 -12.37) rotate(-408) scale(1.07)"/>
+<use href="#oak" transform="translate(-44.52 -28.07) rotate(-926) scale(0.64)"/>
+<use href="#oak" transform="translate(-27.23 -46.88) rotate(-1547) scale(0.93)"/>
+<use href="#oak" transform="translate(-12.47 -41.96) rotate(-1384) scale(0.71)"/>
+<use href="#oak" transform="translate(1.68 -36.17) rotate(-1193) scale(0.97)"/>
+<use href="#oak" transform="translate(23.14 -44.42) rotate(-1465) scale(0.75)"/>
+<use href="#oak" transform="translate(28.97 -18.52) rotate(-611) scale(1.02)"/>
+<use href="#oak" transform="translate(28.99 15.11) rotate(498) scale(0.70)"/>
+<circle cx="-2.236" cy="21.731" r=".34" fill="#ffd286"/>
+<circle cx="2.236" cy="16.737" r=".34" fill="#ffd286"/>
+<circle cx="-3.481" cy="-16.280" r=".34" fill="#ffd286"/>
+<circle cx="-10.430" cy="25.190" r=".34" fill="#ffd286"/>
+<circle cx="-25.630" cy="14.760" r=".34" fill="#ffd286"/>
+<circle cx="-31.760" cy="1.730" r=".34" fill="#ffd286"/>
+<circle cx="-30.813" cy="-16.190" r=".34" fill="#ffd286"/>
+<circle cx="-15.240" cy="-27.929" r=".34" fill="#ffd286"/>
+<circle cx="4.820" cy="-24.291" r=".34" fill="#ffd286"/>
+<circle cx="13.968" cy="-28.752" r=".34" fill="#ffd286"/>
+<circle cx="21.076" cy="-32.491" r=".34" fill="#ffd286"/>
+<circle cx="12.828" cy="-41.398" r=".34" fill="#ffd286"/>
+<path d="M0 27.1L.87 29.67 0 29.14 -.87 29.67Z" fill="#fff5da" stroke="#121c20" stroke-width=".13"/>
+<path d="M-45 -53V-46M-46.1 -49.18L-45 -53 -43.9 -49.18 -45 -50.11Z" stroke="#be9a64" fill="#be9a64" stroke-width=".12"/>
+<path d="M18 23V24H28V23M23 23V24" stroke="#c2a16a" fill="none" stroke-width=".17"/>
+</g>
+<g font-family="DejaVu Sans,sans-serif" text-anchor="middle" fill="#eadfc7">
+<text x="755.00" y="164.00" font-size="19" fill="#e9b87a">Rear gate</text>
+<text x="305.00" y="349.00" font-size="21" fill="#f2e7c9">Carriage barn</text>
+<text x="470.50" y="434.20" font-size="17" fill="#f2e7c9">Workshop</text>
+<text x="904.00" y="423.10" font-size="18" fill="#f2e7c9">Kitchen garden</text>
+<text x="635.00" y="1134.00" font-size="19" fill="#e9b87a">Front gate</text>
+<text x="185.00" y="235.00" font-size="16" fill="#e9b87a">N</text>
+<text x="247.30" y="852.30" font-size="17" fill="#f2e7c9">Carriage drive</text>
+<text x="635.00" y="767.60" font-size="23" fill="#f2e7c9">House</text>
+<text x="865.00" y="996.03" font-size="16" fill="#e9b87a">10 m</text>
+<text x="305.00" y="402.30" font-size="16" fill="#e9b87a">Loft</text>
+</g></svg>

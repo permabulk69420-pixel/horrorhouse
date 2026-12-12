@@ -21,6 +21,10 @@ source = dict(
     soil="brown_mud_leaves_01",
     bark="bark_willow",
     oak_bark="jolcham_oak_bark_01",
+    fieldstone="castle_brick_01",
+    barnwood="old_planks_02",
+    gravel="leaf_scattered_gravel",
+    straw="withered_grass",
     stone="grassy_cobblestone",
     cloth="fabric_pattern_05",
     hide="brown_leather",
@@ -49,11 +53,13 @@ def process(item):
         fetch("https://api.polyhaven.com/files/" + asset, cache / (asset + ".json")).read_text()
     )
 
+    relief = name in ("fieldstone", "barnwood")
+
     def channel(k):
-        large = name == "oak_bark"
+        large = name == "oak_bark" or relief
         r = data[k]["2k" if large else "1k"]["jpg"]
         path = cache / (asset + k + ("2k.jpg" if large else ".jpg"))
-        size = (1024, 2048) if large else (1024, 1024)
+        size = (2048 if relief else 1024, 2048 if large else 1024)
         filtering = Image.Resampling.LANCZOS if large else Image.Resampling.BICUBIC
         return Image.open(fetch(r["url"], path, r["md5"])).resize(size, filtering)
 
@@ -64,6 +70,15 @@ def process(item):
         0.3 + 0.7 * ao
     )
     color = img * shade[:, :, None]
+    if relief:
+        # Two-channel OpenGL tangent normal and linear roughness. Keep the
+        # ambient occlusion in the colour map for the baked night lighting.
+        color = img * (0.34 + 0.66 * ao[:, :, None])
+        xy = np.rint((normal[:, :, :2] + 1) * 127.5)
+        maps = np.dstack((xy, np.asarray(channel("Rough").convert("L"))))
+        Image.fromarray(maps.astype("uint8")).save(
+            "art/" + name + "_relief.jpg", quality=96, subsampling=0
+        )
     Image.fromarray(np.uint8(np.clip(color, 0, 255))).save("art/" + name + ".jpg", quality=94)
     print(name, color.mean((0, 1)), flush=True)
 

@@ -49,7 +49,7 @@ for up, cx in enumerate((409, 1191)):
     # Draw the collision footprints at a slice just above the floor.
     for layer in ["slab", "fixture", "wall", "window", "door"]:
         for key, shapes in data["bodies"].items():
-            if key.startswith(("Oak", "Drive", "Boundary", "Beyond")):
+            if key.startswith(("Oak", "Drive", "Boundary", "Gate", "Barn", "Workshop", "KitchenGarden", "GardenGate", "Lane")):
                 continue
             for (x, y, z), (w, h, d), angle, pitch in shapes:
                 if pitch:

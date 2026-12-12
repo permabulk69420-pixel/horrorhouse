@@ -21,20 +21,20 @@ def grove():
     return library()["sites"]
 
 
-def oak(x, z, h, index=None):
+def oak(x, z, h, index=None, yaw=0):
     near = index is not None
     rng = Random(round(x * 1307 + z * 547))
     if near:
         key = f"garden{index}"
-        radius = grove()[index][3]
+        radius = grove()[index][3] * h / grove()[index][2]
         collision((x, 1.42, z), (radius * 1.87, 3.56, radius * 1.87))
         undergrowth(x, z, radius)
     else:
         key = f"skyline{rng.randrange(5)}"
-    scale = 1.0 if near else h / 15.0
+    scale = h / grove()[index][2] if near else h / 15.0
     warmth = rng.uniform(0.87, 1.14)
     bark = (1.11 * warmth, 1.0, 0.94 / warmth)
-    with local(x, 0, z, 0 if near else rng.uniform(-pi, pi)):
+    with local(x, 0, z, yaw if near else rng.uniform(-pi, pi)):
         for mat in ("oak_bark", "twig"):
             with local(casts=mat != "twig"):
                 for corners in library()[key + mat]:

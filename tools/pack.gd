@@ -58,15 +58,25 @@ func material(key):
         m.set_shader_parameter("dust",load("res://art/cloud.jpg"))
         surfaces[key] = m
         return m
-    m.shader = load("res://finish.gdshader")
     var tex = "ivory" if key in ["glass","glow"] else key
+    if key in ["fieldstone","barnwood","lawn"]:
+        m.shader = load("res://landscape.gdshader")
+        if key == "lawn":
+            tex = "soil"
+            m.set_shader_parameter("lawn",true)
+            m.set_shader_parameter("gravel",load("res://art/gravel.jpg"))
+            m.set_shader_parameter("track",load("res://art/track.jpg"))
+        else:
+            m.set_shader_parameter("relief",load("res://art/"+key+"_relief.jpg"))
+    else:
+        m.shader = load("res://finish.gdshader")
+        m.set_shader_parameter("mode",1 if key=="glow" else (2 if key=="glass" else 0))
     if key == "iron": tex = "steel"
     if key in ["gilt","porcelain","crystal"]: tex = "ivory" if key != "gilt" else "steel"
     m.set_shader_parameter("surface",load("res://art/"+tex+(".png" if key=="portraits" else ".jpg")))
     m.set_shader_parameter("irradiance",load("res://art/light.png"))
     m.set_shader_parameter("gain",vec(info[1]))
     m.set_shader_parameter("polish",info[2])
-    m.set_shader_parameter("mode",1 if key=="glow" else (2 if key=="glass" else 0))
     if key in ["gilt","porcelain","crystal","steel"]:
         m.set_shader_parameter("mode",3)
     surfaces[key] = m
@@ -112,6 +122,14 @@ func _initialize():
         arrays[Mesh.ARRAY_TEX_UV2] = buffer(TYPE_PACKED_VECTOR2_ARRAY,n,2)
         arrays[Mesh.ARRAY_COLOR] = buffer(TYPE_PACKED_COLOR_ARRAY,n,4)
         arrays[Mesh.ARRAY_INDEX] = buffer(TYPE_PACKED_INT32_ARRAY,header[3],1)
+        if header[1] in ["fieldstone","barnwood"]:
+            # Generate MikkTSpace once, only on the normal-mapped surfaces.
+            var source := ArrayMesh.new()
+            source.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+            var builder := SurfaceTool.new()
+            builder.create_from(source,0)
+            builder.generate_tangents()
+            arrays[Mesh.ARRAY_TANGENT] = builder.commit_to_arrays()[Mesh.ARRAY_TANGENT]
         if meta.hinges.has(room):
             arrays[Mesh.ARRAY_VERTEX] = zone.transform.affine_inverse() * arrays[Mesh.ARRAY_VERTEX]
             for j in n:

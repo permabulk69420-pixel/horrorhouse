@@ -21,6 +21,7 @@ from geo import (
     white,
 )
 from house import lantern
+from outbuildings import barn, garden, place
 from woodland import grove, oak
 
 U = R.uniform
@@ -122,34 +123,123 @@ def carriage(x, z):
             lamp((0, 2.661, 0), 7.5, 5.68, (1, 0.473, 0.173), 0.232, 1.6)
 
 
-def pier(x):
-    box("brick", x, 1.013, 0, .494, 2.026, .484, (.718, .701, .716), density=.46)
-    box("ivory", x, 2.084, 0, .601, .122, .586, sand)
+def creepers(x, top):
+    # Drooping lengths of ivy, broad at the coping and sparse at the tips.
+    with local(x, top, 0.325):
+        for j in range(6):
+            p = (j * 0.177 - 0.48, 0.029, U(0.008, 0.056))
+            for k in range(R.randint(3, 13)):
+                q = add(p, (U(-0.082, 0.082), U(-0.161, -0.123), U(-0.009, 0.009)))
+                face("soil", [p, q, add(q, (0.022, 0, 0)), add(p, (0.022, 0, 0))], moss, density=0)
+                for s in [-1, 1]:
+                    a = U(0.061, 0.156) * (1.0 - k * 0.036)
+                    end = add(q, (s * a, -a * 1.493, 0.048))
+                    left = add(q, (-s * 0.27 * a, -a * 0.593, 0.041))
+                    right = add(q, (s * 1.19 * a, -a * 0.32, 0.017))
+                    points = [q, left, end, right]
+                    shade = R.choice([(0.49, 0.657, 0.209), (0.25, 0.407, 0.176), (0.414, 0.446, 0.170)])
+                    face("paint", points if s > 0 else points[::-1], shade, density=0)
+                p = q
 
 
-def fence(width, detail=False, start_post=True, end_post=False):
-    count = round(width / 3.9)
-    step = width / count
-    for j in range(count):
-        x = -width * .5 + j * step
-        if j or start_post:
-            pier(x)
-        # End inside the piers instead of overlapping the perpendicular bay.
-        mid = x + .5 * step
-        span = step - .44
-        box("brick", mid, .387, 0, span, .774, .334, (.61, .641, .682), density=.46)
-        box("ivory", mid, .798, 0, span, .096, .399, sand, density=.41)
-        for y in (.967, 1.676):
-            box("iron", mid, y, 0, span, .078, .088, iron, skip="lr")
-        for i in range(19):
-            k = x + .32 + i * (step - .64) / 18
-            top = 1.843 if detail else 1.893
-            box("iron", k, (.82 + top)/2, 0, .042, top - .82, .042, iron, skip="u")
-            if detail:
-                turned("iron", k, 1.826, 0, [(0, .036), (.031, .052), (.158, .015), (.176, .010)], iron, 8)
-    if end_post:
-        pier(width * .5)
-    collision((0, .924, 0), (width, 1.848, .353))
+def boundary(start, end, name, first=True, last=False):
+    x0, z0 = start
+    dx, dz = end[0] - x0, end[1] - z0
+    length = math.hypot(dx, dz)
+    bays = round(length / 5.69)
+    step = length / bays
+    # Facing into the grounds, with each bay buried slightly into the piers.
+    with local(x0, 0, z0, math.atan2(-dz, dx), name="Boundary" + name):
+        for i in range(0 if first else 1, bays + int(last)):
+            place("pier", i * step)
+        for i in range(bays):
+            w = step - 0.607
+            with local((i + 0.5) * step):
+                patched = R.random() < 0.17
+                height = U(2.232, 2.293)
+                tint = (U(0.82, 0.98), U(0.89, 1.023), U(0.918, 1.043))
+                if patched:
+                    # An old repair in courses of the house brick.
+                    for s in [-1, 1]:
+                        box(
+                            "fieldstone",
+                            s * w * 0.373,
+                            height * 0.5,
+                            0,
+                            w * 0.254,
+                            height,
+                            0.46,
+                            tint,
+                            skip="lru",
+                            density=0.353,
+                        )
+                    box("fieldstone", 0, 0.552, 0, w * 0.493, 1.104, 0.46, tint, skip="lru", density=0.353)
+                    box(
+                        "brick",
+                        0,
+                        (height + 1.087) * 0.5,
+                        0,
+                        w * 0.493,
+                        height - 1.087,
+                        0.424,
+                        (0.762, 0.787, 0.733),
+                        skip="lru",
+                        density=0.358,
+                    )
+                else:
+                    box("fieldstone", 0, height * 0.5, 0, w, height, 0.46, tint, skip="lru", density=0.367)
+                collision((0, height * 0.5, 0), (w, height, 0.46))
+                box(
+                    "fieldstone",
+                    0,
+                    0.168,
+                    0,
+                    w,
+                    0.336,
+                    0.568,
+                    (0.633, 0.78, 0.612),
+                    skip="lru",
+                    density=0.293,
+                )
+                stones = round(w / 1.04)
+                for j in range(stones):
+                    cap = R.choice([(0.625, 0.673, 0.601), (0.528, 0.597, 0.534), (0.634, 0.631, 0.581)])
+                    with local((j + 0.5) * w / stones - w / 2, height + 0.063, 0, U(-0.009, 0.009)):
+                        box("ivory", 0, 0, 0, w / stones - 0.009, U(0.156, 0.183), 0.618, cap, density=0)
+                if R.random() < 0.61:
+                    creepers(U(-1.55, 1.55), height + 0.113)
+                for j in range(22):
+                    tuft(U(-w / 2, w / 2), U(0.39, 0.924), U(0.144, 0.801))
+
+
+def perimeter():
+    back, front = -58.49, 31.51
+    boundary((35, front), (1.924, front), "FrontEast")
+    boundary((-1.924, front), (-50, front), "FrontWest", first=False)
+    boundary((-50, front), (-50, back), "West")
+    boundary((-50, back), (10.816, back), "North", last=True)
+    boundary((13.184, back), (35, back), "Orchard")
+    boundary((35, back), (35, front), "East")
+    with local(12, 0, back, name="GardenGate"):
+        place("wicket")
+        lantern(1.184, 2.041, 0.607)
+        for s in [-1, 1]:
+            turned(
+                "steel",
+                s * 1.184,
+                2.69,
+                0,
+                [
+                    (0, 0.153),
+                    (0.066, 0.157),
+                    (0.163, 0.092),
+                    (0.239, 0.147),
+                    (0.311, 0.104),
+                    (0.533, 0.021),
+                ],
+                iron,
+                10,
+            )
 
 
 def gate_arch(points):
@@ -198,23 +288,15 @@ def gate():
 
 def grounds():
     with local(y=-0.6, name="Drive"):
-        box("soil", 0, -0.24, 0, 108, 0.48, 108, (0.873, 0.816, 0.781), True, skip="fblru", density=0.192)
+        box("lawn", -8.4, -0.24, -12.6, 108, 0.48, 108, (0.873, 0.816, 0.781), True, skip="fblru", density=0.192)
         box("stone", 0, -0.064, 22.64, 3.295, 0.142, 17.82, (0.825, 0.817, 0.774), skip="fblru", density=0.86)
         for s in (-1, 1):
             for i in range(38):
                 with local(s * 1.712, 0, 13.974 + i * 0.469, U(-0.039, 0.039)):
                     box("tile", 0, 0.004, 0, 0.183, U(0.062, 0.097), 0.461, sand)
             carriage(s * 2.236, 16.737 if s == 1 else 21.731)
-        gate()
-        with local(-14, 0, 31.51):
-            fence(24, True)
-        with local(14, 0, 31.51, pi):
-            fence(24, True)
-        for s in (-1, 1):
-            with local(26 * s, 0, 2.75, pi / 2, name="Boundary" + str(s)):
-                fence(57.5, start_post=False)
-        with local(0, 0, -26, name="Beyond"):
-            fence(52, end_post=True)
+        with local(name="Gate"):
+            gate()
         for i, (x, z, h, _) in enumerate(grove()):
             with local(name="Oak%02d" % i):
                 oak(x, z, h, i)
@@ -222,13 +304,15 @@ def grounds():
                     a = U(0, 2 * pi)
                     d = U(0.639, 4.06)
                     tuft(x + cos(a) * d, z + sin(a) * d, U(0.192, 0.611))
-        for s in (-1, 1):
+        for s in (-1,1):
             with local(name="Wood" + str(s)):
                 for i in range(22):
-                    oak(s * U(27.45, 42.11), U(-33, 36), U(11, 25))
+                    x = -50 if s < 0 else 35
+                    oak(x + s * U(1.85, 14.69), U(-64, 35), U(12, 25))
             with local(name="Grove" + str(s)):
                 for i in range(21):
-                    oak(U(-29, 29), s * U(32.86, 46), U(12, 24))
+                    z = -58.49 if s < 0 else 31.51
+                    oak(U(-54, 41), z + s * U(1.95, 14.49), U(12, 24))
         with local(name="Briars"):
             for s in (-1, 1):
                 for j in range(169):
@@ -265,3 +349,39 @@ def grounds():
                     z = U(18.56, 19.33) if s < 0 else U(12.361, 13.487)
                     sprig(x, U(0.142, 0.412), z, U(0.246, 0.487))
         carriage(-3.481, -16.28)
+        perimeter()
+        barn()
+        garden()
+        # The lane is dark between the lights, with a lit landmark at each fork.
+        with local(name="Lane"):
+            for x, z in [
+                (-10.43, 25.19),
+                (-25.63, 14.76),
+                (-31.76, 1.73),
+                (-30.813, -16.19),
+                (-15.24, -27.929),
+                (4.82, -24.291),
+                (13.968, -28.752),
+                (21.076, -32.491),
+                (12.828, -41.398),
+            ]:
+                carriage(x, z)
+        for j, (x, z, i, scale) in enumerate(
+            [
+                (-39.36, 16.29, 5, 1.0),
+                (-24.11, -6.61, 2, 0.89),
+                (-38.98, -12.37, 4, 1.05),
+                (-44.52, -28.07, 6, 0.88),
+                (-27.23, -46.88, 0, 1.07),
+                (-12.47, -41.96, 7, 0.91),
+                (1.68, -36.17, 1, 1.0),
+                (23.14, -44.42, 3, 0.91),
+                (28.97, -18.52, 8, 1.14),
+                (28.987, 15.11, 9, 0.86),
+            ]
+        ):
+            with local(name="Oak%02d" % (len(grove()) + j)):
+                oak(x, z, grove()[i][2] * scale, i, j * 1.63 + 0.53)
+                for k in range(123):
+                    a, d = U(0, 2 * pi), U(0.64, 4.02)
+                    tuft(x + cos(a) * d, z + sin(a) * d, U(0.143, 0.639))

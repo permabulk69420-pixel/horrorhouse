@@ -24,8 +24,8 @@ vec3 irradiance(vec2 uv, float fraction, float tile) {
 
 void vertex() {
     vec3 p = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-    vec3 grid = clamp(2.0*p + vec3(56.,2.,56.), vec3(0.),vec3(111.,16.999,127.));
-    vec2 uv = (grid.xz + vec2(.5, .5 + 128.*floor(grid.y))) / vec2(448.,2304.);
+    vec3 grid = clamp(2.0*p + vec3(102.,2.,120.), vec3(0.),vec3(175.,16.999,185.));
+    vec2 uv = (grid.xz + vec2(.5, .5 + 186.*floor(grid.y))) / vec2(704.,3348.);
     float f = fract(grid.y);
     ambient = irradiance(uv, f, 0.) * (255./96.);
     gradient_x = (irradiance(uv, f, 1.) * 255. - 128.) / 128.;

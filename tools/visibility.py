@@ -18,7 +18,7 @@ CACHE = Path("tools/cache")
 # y slices are tighter at typical head heights. Include space either side of
 # the boundary for both eyes, head motion and the near clip plane.
 LEVELS = [-1.4, .64, 1.32, 2.07, 3.45, 4.83, 5.67, 7.4]
-X0, Z0, NX, NZ, STEP = -27, -27, 72, 80, .75
+X0, Z0, NX, NZ, STEP = -51, -60, 116, 124, .75
 PAD = .21
 
 
@@ -45,7 +45,7 @@ def surfaces(file):
         file.seek(count * 11 * 4, 1)  # normals, two UV sets, vertex colours
         ids = np.fromfile(file, "<i4", indices + lod).reshape(-1, 3)
         if material == "oak_bark" and zone.startswith("Oak"):
-            # Godot simplifies the ten foreground trunks after the light bake.
+            # Godot simplifies the foreground trunks after the light bake.
             # All levels share this convex bound, including the new chords.
             box = np.r_[pts.min(0)-.01, pts.max(0)+.01]
             yield zone, material, indices//3, box.reshape(1, 6)
@@ -101,7 +101,16 @@ def blockers(bodies):
         for (x, y, z), (w, h, d), yaw, pitch in shapes:
             if pitch or abs(math.sin(2*yaw)) > 1e-6:
                 continue
-            if d == .2 and round(h, 4) in (3.4, .797, .597, .986, .71):
+            if ((zone in ("BarnWalls","Workshop") and d == .24)
+                    or (zone.startswith("Boundary") and d == .46)):
+                # Only masonry and siding, excluding glass, posts and the gates.
+                axis = 0 if abs(math.sin(yaw)) > .5 else 2
+                at, u = (x, z) if axis == 0 else (z, x)
+                rect = (u-w/2, y-h/2, u+w/2, y+h/2)
+                planes[axis, round(at, 4)].append(np.round(rect, 4))
+            elif zone == "BarnLoft" and h == .194:
+                planes[1, y].append((x-w/2, z-d/2, x+w/2, z+d/2))
+            elif d == .2 and round(h, 4) in (3.4, .797, .597, .986, .71):
                 axis = 0 if abs(math.sin(yaw)) > .5 else 2
                 at, u = (x, z) if axis == 0 else (z, x)
                 rect = (u-w/2, y-h/2, u+w/2, y+h/2)
@@ -136,12 +145,31 @@ def blockers(bodies):
     return np.array(result, 'f')
 
 
+def outdoor_cells():
+    # The open grounds need fewer distinct views than the rooms. Combine
+    # adjacent outdoor cells by bounding their union, including all padding.
+    # Map the conservative result back to the regular grid used by the player.
+    full = head_cells()
+    x, z = full[:, 0], full[:, 2]
+    house = (x > -17) & (x < 26) & (z > -26) & (z < 21)
+    barn = (x > -42) & (x < -20) & (z > -44) & (z < -20)
+    ids = np.arange(len(full))
+    y, j, i = np.unravel_index(ids, (len(LEVELS)-1, NZ, NX))
+    coarse = (np.minimum(y, 3)*NZ + j//2*2)*NX + i//2*2
+    _, mapping = np.unique(np.where(house | barn, ids, coarse), return_inverse=True)
+    bounds = np.empty((mapping.max()+1, 6), dtype='f')
+    bounds[mapping] = full
+    np.minimum.at(bounds[:, :3], mapping, full[:, :3])
+    np.maximum.at(bounds[:, 3:], mapping, full[:, 3:])
+    return bounds, mapping
+
+
 def bake():
     with (CACHE / "estate.bin").open("rb") as file:
         it = surfaces(file)
         panels = blockers(next(it)["bodies"])
         parts = list(it)
-    cells = head_cells()
+    cells, mapping = outdoor_cells()
     boxes = np.concatenate([p[3] for p in parts])
     offsets = np.cumsum([0] + [len(p[3]) for p in parts], dtype=np.int32)
     flags = np.empty((len(parts), len(cells)), dtype=np.uint8)
@@ -152,8 +180,22 @@ def bake():
         return ctypes.c_void_p(a.ctypes.data)
 
     fn(ptr(panels), len(panels), ptr(cells), len(cells), ptr(boxes), ptr(offsets), len(parts), ptr(flags))
+    # Small ground details disappear into the low mist long before the tree
+    # crowns. Keep the building silhouettes, gates and windows at all ranges.
+    # Use the nearest edges of both bounds, including the stereo padding.
+    for i, (zone, mat, _, boxes) in enumerate(parts):
+        if zone.startswith("Oak") and mat in ("soil", "paint", "oak"):
+            reach = 38.
+        elif zone in ("BarnCart", "BarnCourt", "BarnStores", "BarnLoft", "BarnFrame", "KitchenGarden"):
+            reach = 58.
+        elif zone.startswith("Boundary") and mat in ("soil", "paint"):
+            reach = 48.
+        else:
+            continue
+        gap = np.maximum(boxes[:, :3].min(0) - cells[:, 3:], cells[:, :3] - boxes[:, 3:].max(0))
+        flags[i, (np.maximum(gap, 0)**2).sum(1) > reach**2] = 0
     print(len(panels), "solid wall and floor rectangles,", len(cells), "view cells")
-    return parts, flags
+    return parts, flags[:, mapping].copy()
 
 
 def group(parts, flags):

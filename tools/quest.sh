@@ -33,7 +33,7 @@ unzip -Z1 "$apk" >build/contents.txt
 for asset in lib/arm64-v8a/libopenxr_loader.so lib/arm64-v8a/libgodotopenxrvendors.so assets/art/estate.scn assets/twig.gdshader assets/vr/poses.json; do
     grep -Fxq "$asset" build/contents.txt
 done
-for resource in oak_bark.jpg trunk.glb kite.wav jackal.wav lock.wav shift.wav land.wav touch.wav twig.png indigo.jpg myrtle.jpg runner.jpg light.png room_light.png LeftHand.glb RightHand.glb visual.glb Rill-04.glb Kestrel-07.glb; do
+for resource in fieldstone.jpg fieldstone_relief.jpg barnwood.jpg barnwood_relief.jpg gravel.jpg straw.jpg track.jpg oak_bark.jpg trunk.glb kite.wav jackal.wav lock.wav shift.wav land.wav touch.wav twig.png indigo.jpg myrtle.jpg runner.jpg light.png room_light.png LeftHand.glb RightHand.glb visual.glb Rill-04.glb Kestrel-07.glb; do
     grep -Fq "assets/.godot/imported/$resource-" build/contents.txt
 done
 sha256sum "$apk"

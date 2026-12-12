@@ -35,14 +35,14 @@ def moving_light(calc):
     Four horizontal tiles hold the mean and the three signed gradients. Stack
     XZ slices vertically for filtering in the Compatibility renderer.
     """
-    y, z, x = np.mgrid[-2:16, -56:72, -56:56]
+    y, z, x = np.mgrid[-2:16, -120:66, -102:74]
     points = np.column_stack((x.ravel(), y.ravel(), z.ravel())).astype(np.float32) * 0.5
     axes = np.eye(3, dtype=np.float32)
     dirs = np.vstack((axes, -axes))
     samples = np.empty((6, len(points), 6), dtype=np.float32)
     samples[:, :, :3] = points
     samples[:, :, 3:] = dirs[:, None, :]
-    field = calc(samples.reshape(-1, 6)).reshape(6, 18 * 128, 112, 3)
+    field = calc(samples.reshape(-1, 6)).reshape(6, 18 * 186, 176, 3)
     tiles = [field.mean(axis=0) * 96]
     for i in range(3):
         tiles.append(128 + (field[i] - field[i + 3]) * 64)
