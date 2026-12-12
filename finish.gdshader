@@ -8,18 +8,18 @@ uniform int mode;
 varying vec3 world_pos;
 varying vec3 glint;
 vec3 vertex_glint(vec3 p,vec3 n,vec3 eye) {
-    if(polish<.10 || abs(p.x)>9.0 || p.z < -6. || p.z>8.2) return vec3(0.);
+    if(polish<.10 || abs(p.x)>13.5 || p.z < -9. || p.z>12.2) return vec3(0.);
     bool rear=p.z<0.;
     bool upper=p.y>3.54;
     vec3 light;
-    if(abs(p.x)<3.) {
-        light=upper?vec3(0.,6.421,-4.923):vec3(2.366,1.179,.057);
+    if(abs(p.x)<4.5) {
+        light=upper?vec3(0.,6.421,-7.892):vec3(3.799,1.179,.057);
     } else if(p.x<0.) {
-        light=upper?(rear?vec3(-4.967,4.89,-5.39):vec3(-8.216,4.779,5.523)):
-            (rear?vec3(-7.93,1.179,-4.279):vec3(-8.,.356,4.));
+        light=upper?(rear?vec3(-7.52,5.9,-8.4):vec3(-12.646,4.779,7.893)):
+            (rear?vec3(-12.427,1.179,-4.968):vec3(-12.4,.356,6.));
     } else {
-        light=upper?(rear?vec3(8.23,4.779,-5.49):vec3(8.08,4.78,4.68)):
-            (rear?vec3(6.,2.28,-2.91):vec3(6.,2.64,2.91));
+        light=upper?(rear?vec3(12.37,4.779,-6.78):vec3(12.4,4.78,5.415)):
+            (rear?vec3(9.,2.28,-4.41):vec3(9.,2.64,4.46));
     }
     vec3 ray=light-p;
     float gleam=pow(max(0.,dot(n,normalize(eye+normalize(ray)))),24.);
@@ -44,15 +44,21 @@ void fragment(){
         vec3 reflection = reflect(-eye,n);
         float sky = smoothstep(-.1,.52, reflection.y);
         float highlight = pow(max(dot(reflection,normalize(vec3(-.52,.62,.78))),0.), 28.);
-        col += glint * polish * (.62 + tex.r);
-        col += polish * (sky*.07 + rim*.23 + highlight*.33) * (col + vec3(.087,.143,.205));
+        col += glint * polish * (.48 + tex.r);
+        col += polish * (sky*.055 + rim*.21 + highlight*.42) * (col + vec3(.087,.143,.205));
     }
-    vec3 hearth = world_pos-vec3(-7.97,.379,4.);
+    // Compress hot reflections on glazed and metallic finishes, preserving hue.
+    if (mode == 3) {
+        float peak = max(max(col.r, col.g), col.b);
+        float excess = max(peak - .68, 0.);
+        col *= (min(.68,peak)+excess/(1.+2.95*excess))/max(peak,.0001);
+    }
+    vec3 hearth = world_pos-vec3(-12.42,.379,6.);
     float fire = max(0.,1.-dot(hearth,hearth)*.34);
     col.rg *= 1.+fire*vec2(.148,.091)*(sin(TIME*5.2)+.52*sin(TIME*11.44)+.35*cos(TIME*17.7));
     float d = length(VERTEX);
-    float fog = 1.0-exp(-max(0.,d-3.)*(.008+.021*smoothstep(8.,26.,d)));
-    float lawn = max(abs(world_pos.x)-9.,abs(world_pos.z-.94)-7.16);
-    fog+= (1.-fog)*.36*smoothstep(1.,6.,lawn)*smoothstep(4.,17.,d)*(1.-smoothstep(.1,2.34,world_pos.y));
-    ALBEDO = mix(col,vec3(.149,.223,.293),fog);
+    float fog = 1.0-exp(-max(0.,d-3.)*(.003+.024*smoothstep(13.,37.,d)));
+    float lawn = max(abs(world_pos.x)-13.5,abs(world_pos.z+.25)-12.4);
+    fog+= (1.-fog)*.36*smoothstep(1.,6.,lawn)*smoothstep(6.,23.,d)*(1.-smoothstep(.1,2.34,world_pos.y));
+    ALBEDO = mix(col,vec3(.127,.191,.267),fog);
 }

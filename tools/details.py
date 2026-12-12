@@ -9,7 +9,7 @@ from rooms import bone, candle, ebony, gold, volumes
 
 def gramophone():
     # Bell flares along a quarter-circle from vertical into the room.
-    with local(-6.926, 0.886, 0.577, 0.63):
+    with local(-10.1, 0.886, 0.577, 0.63):
         join(0, 0.071, 0, 0.509, 0.142, 0.399, ebony)
         for h in (0.029, 0.152):
             join(0, h, 0, 0.54, 0.031, 0.427)
@@ -46,7 +46,7 @@ def gramophone():
 
 
 def piano():
-    with local(6.123, 0, 0.462):
+    with local(9.768, 0, 0.462):
         box("oak", 0, 0.719, -0.093, 1.581, 1.438, 0.461, ebony, True)
         for y in (0.107, 0.681, 0.886, 1.394):
             join(0, y, -0.074, 1.654, 0.081, 0.491, wood)
@@ -126,22 +126,24 @@ def plasterwork(x, y, z, w, d):
 
 
 def cresting():
-    for k in range(36):
-        x = -3.02 + k * 0.344
-        turned("steel", x, 10.439, 0, [(0, 0.024), (0.415, 0.014), (0.486, 0.046), (0.607, 0.003)], iron, 5)
+    for k in range(51):
+        x = -4.13 + k * 0.344
+        turned(
+            "steel", x, 11.495, -1.8, [(0, 0.024), (0.415, 0.014), (0.486, 0.046), (0.607, 0.003)], iron, 5
+        )
         for s in (-1, 1):
-            beam("steel", (x, 10.817, 0), (x + s * 0.171, 10.61, 0), 0.021, 0.021, iron)
-    for x in (-9.106, -3.182, 8.917):
-        z = 8.253 if x < 0 else 6.241
+            beam("steel", (x, 11.927, -1.8), (x + s * 0.171, 11.72, -1.8), 0.021, 0.021, iron)
+    for x in (-13.53, -4.68, 13.392):
+        z = 12.25 if x < 0 else 9.24
         rod("steel", (x, 0.04, z), (x, 6.968, z), 0.066, iron, sides=10)
         for y in (0.63, 2.264, 3.971, 5.987):
             rod("steel", (x, y, z), (x, y + 0.075, z), 0.085, brass)
-    for j in range(19):
-        x = -2.729 + j * 0.312
+    for j in range(30):
+        x = -4.156 + j * 0.312
         for s in (-1, 1):
-            beam("paint", (x, 2.952, 8.357), (x + 0.156 * s, 2.737, 8.357), 0.037, 0.045, cream)
+            beam("paint", (x, 2.952, 12.24), (x + 0.156 * s, 2.737, 12.24), 0.037, 0.045, cream)
     for s in (-1, 1):
-        with local(s * 2.621, 0, 6.292):
+        with local(s * 3.984, 0, 9.292):
             trim(0, 1.641, 0, 0.184, 3.186, 0.166)
             for a in (0.157, 1.0, 2.676):
                 trim(0, a, 0, 0.251, 0.113, 0.25)
@@ -168,29 +170,29 @@ def details():
         cresting()
     with local(name="Parlour"):
         gramophone()
-        plasterwork(-6, 3.397, 4, 6, 8)
-        scattered(-5.693, 0.023, 5.372, 4)
+        plasterwork(-9, 3.397, 6, 9, 12)
+        scattered(-9.3, 0.023, 7.442, 4)
     with local(name="Dining"):
-        plasterwork(6, 3.397, 2.908, 6, 5.64)
+        plasterwork(9, 3.397, 4.46, 9, 8.7)
     with local(name="Nursery", y=H):
         piano()
         # A row of little silhouettes on the piano.
         for j in range(3):
-            x = 5.863 + j * 0.194
+            x = 9.508 + j * 0.194
             join(x, 1.569, 0.371, 0.174, 0.247, 0.038)
             a, b = j % 2 * 0.5, j // 2 * 0.5
             picture(
                 "portraits", x, 1.569, 0.392, 0.148, 0.215, bone, (a + 0.01, b + 0.01, a + 0.49, b + 0.49)
             )
     with local(name="Library"):
-        scattered(-5.28, 0.012, -4.783, 7)
+        scattered(-7.8, 0.023, -5.96, 7)
     with local(name="Study", y=H):
-        scattered(5.186, 0.023, -2.804, 7)
+        scattered(7.16, 0.023, -3.24, 7)
     with local(name="Gallery"):
-        plasterwork(0, 6.999, 1.03, 6, 9.528)
+        plasterwork(0, 6.999, 1.56, 9, 14.26)
     with local(name="Vestibule"):
         for s in (-1, 1):
-            with local(1.798 * s, 0, 3.9):
+            with local(2.1 * s, 0, 5.4):
                 for y in (0.309, 2.956, 3.148):
                     join(0, y, 0, 0.283, 0.059, 0.283)
                 for dx in (-1, 1):

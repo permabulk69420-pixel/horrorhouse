@@ -14,7 +14,7 @@ struct V {
 };
 struct Lamp {
   V pos, color;
-  float radius, range;
+  float radius, range, downlight;
 };
 struct Vertex {
   V pos, n;
@@ -66,15 +66,15 @@ extern "C" void illuminate(int count, V *pts, int nl, Lamp *lights, int ns,
     }
     ao /= steps;
     sky /= steps;
-    V light = V{.047f, .062f, .086f} * (.13f + .87f * ao) +
-              V{.078f, .145f, .205f} * sky;
+    V light = V{.016f, .023f, .042f} * (.08f + .92f * ao) +
+              V{.067f, .12f, .185f} * sky;
     float sun = moon.dot(n);
     if (sun > 0) {
       int vis = 0;
       for (int k = 0; k < quality; k++)
         if (!blocked(p, moon + random() * .012f, 55))
           vis++;
-      light = light + V{.29f, .56f, .88f} * (sun * vis / quality);
+      light = light + V{.28f, .53f, .91f} * (sun * vis / quality);
     }
     for (int j = 0; j < nl; j++) {
       Lamp l = lights[j];
@@ -94,9 +94,12 @@ extern "C" void illuminate(int count, V *pts, int nl, Lamp *lights, int ns,
             vis++;
         }
       }
-      // Soft local fill approximates light reflected off surrounding surfaces.
-      float fill = (.12f + .13f * cos) * ao;
-      light = light + l.color * (fall * fall *
+      // Shade the ceilings over pendants and tighten the pool below each shade.
+      float focus = std::clamp(.12f + diff.y / d, 0.f, 1.f);
+      float cone = 1 - l.downlight * (1 - focus * focus);
+      // Keep a little bounce at the edge of the direct pool, fading faster in deep shadow.
+      float fill = (.039f + .05f * cos) * ao * fall;
+      light = light + l.color * (fall * fall * cone *
                                  (std::max(0.f, cos) * vis / quality + fill) /
                                  (.48f + d2));
     }

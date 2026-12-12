@@ -29,7 +29,10 @@ if grep -Fq 'EYE_TRACKING' build/manifest.txt; then
     exit 1
 fi
 unzip -Z1 "$apk" >build/contents.txt
-for asset in lib/arm64-v8a/libopenxr_loader.so lib/arm64-v8a/libgodotopenxrvendors.so assets/art/estate.scn; do
+for asset in lib/arm64-v8a/libopenxr_loader.so lib/arm64-v8a/libgodotopenxrvendors.so assets/art/estate.scn assets/twig.gdshader; do
     grep -Fxq "$asset" build/contents.txt
+done
+for image in twig.png indigo.jpg myrtle.jpg runner.jpg light.png; do
+    grep -Fq "assets/.godot/imported/$image-" build/contents.txt
 done
 sha256sum "$apk"

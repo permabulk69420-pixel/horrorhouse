@@ -34,6 +34,11 @@ func material(key):
     var info = meta.materials[key]
     var m := ShaderMaterial.new()
     m.resource_name = key
+    if key=="twig":
+        m.shader = load("res://twig.gdshader")
+        m.set_shader_parameter("twigs",load("res://art/twig.png"))
+        surfaces[key] = m
+        return m
     if key=="pane":
         m.shader = load("res://glass.gdshader")
         m.set_shader_parameter("dust",load("res://art/cloud.jpg"))
@@ -41,11 +46,14 @@ func material(key):
         return m
     m.shader = load("res://finish.gdshader")
     var tex = "ivory" if key in ["glass","glow"] else key
+    if key in ["gilt","porcelain","crystal"]: tex = "ivory" if key != "gilt" else "steel"
     m.set_shader_parameter("surface",load("res://art/"+tex+(".png" if key=="portraits" else ".jpg")))
     m.set_shader_parameter("irradiance",load("res://art/light.png"))
     m.set_shader_parameter("gain",vec(info[1]))
     m.set_shader_parameter("polish",info[2])
     m.set_shader_parameter("mode",1 if key=="glow" else (2 if key=="glass" else 0))
+    if key in ["gilt","porcelain","crystal","steel"]:
+        m.set_shader_parameter("mode",3)
     surfaces[key] = m
     return m
 
@@ -78,7 +86,10 @@ func _initialize():
             arrays[Mesh.ARRAY_VERTEX] = zone.transform.affine_inverse() * arrays[Mesh.ARRAY_VERTEX]
             for j in n:
                 arrays[Mesh.ARRAY_NORMAL][j] = zone.basis.inverse()*arrays[Mesh.ARRAY_NORMAL][j]
-        mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+        var lods := {}
+        if header[4] > 0:
+            lods[.024] = buffer(TYPE_PACKED_INT32_ARRAY,header[4],1)
+        mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], lods)
         mesh.surface_set_material(mesh.get_surface_count()-1,material(header[1]))
     for key in meta.bodies:
         var zone = rooms[key]

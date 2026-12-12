@@ -13,8 +13,8 @@ from geo import add, length, mul, sub
 from PIL import Image
 
 SIZE = 4096
-DENSITY = int(os.getenv("DENSITY", 39))
-quality = int(os.getenv("QUALITY", 12))
+DENSITY = int(os.getenv("DENSITY", 29))
+quality = int(os.getenv("QUALITY", 18))
 start = time.time()
 
 
@@ -27,6 +27,39 @@ def sample(pts, norms):
     u, v = sub(q, p), sub(r, p)
     w, h = length(u), length(v)
     return w, h
+
+
+def distant_bark(segments):
+    """Join alternate samples of each sweep without disturbing tips, forks or UV seams.
+    Faces are ordered along the bough, then around the cross section.
+    """
+    out = []
+    base = 0
+    index = 0
+    for start, (sides, rows, steps, cap) in segments.items():
+        assert start == index
+
+        def corner(i, j):
+            end = i == rows
+            right = j == sides
+            a = base + 4 * ((i - end) * sides + j - right)
+            return a + (3 - right if end else right)
+
+        jumps = max(3, (sides + 1) // 2)
+        angles = [round(j * sides / jumps) for j in range(jumps + 1)]
+        for i in range(0, rows, steps):
+            for j, k in zip(angles, angles[1:]):
+                a, b = corner(i, j), corner(i, k)
+                c, d = corner(i + steps, k), corner(i + steps, j)
+                out.extend((a, c, b, a, d, c))
+        base += rows * sides * 4
+        index += rows * sides
+        if cap:
+            for j, k in zip(angles, angles[1:]):
+                out.extend((base, base + 3 * (k - 1) + 2, base + 3 * j + 1))
+            base += 3 * sides
+            index += sides
+    return index, np.array(out, np.int32)
 
 
 def write():
@@ -51,7 +84,7 @@ def write():
                 if len(points) == 4:
                     indices.extend([base, base + 3, base + 2])
                 use = False
-                if len(points) == 4 and density and mat not in ("glow", "glass"):
+                if len(points) == 4 and density and mat not in ("glow", "glass", "pane"):
                     w, h = sample(points, norms)
                     if w * h > 0.128 and min(w, h) > 0.095:
                         a, b = (max(2, ceil(k * DENSITY * density)) for k in (w, h))
@@ -60,7 +93,7 @@ def write():
                 center = mul(tuple(map(sum, zip(*points))), 1 / len(points))
                 for p, n, tex in zip(points, norms, uv):
                     verts.append((*p, *n, *tex, 0.0, 0.0, *tint, 1.0 if use else 0.0))
-                    if not use and mat not in ("glow", "glass"):
+                    if not use and mat not in ("glow", "glass", "pane"):
                         samples.append((*add(p, mul(sub(center, p), 0.016)), *n))
                         references.append(count)
                     count += 1
@@ -80,7 +113,10 @@ def write():
         bake(len(tri), ptr(tri), len(lights), ptr(lights), len(v), ptr(v), ptr(out), quality)
         return out
 
+    # Share lighting on smooth seams, including the UV wrap of swept branches.
+    # Full vertex welding follows after shading so material boundaries remain sharp.
     # Small props store irradiance directly in COLOR. Larger faces use UV2.
+    base_tint = data[:, 10:14].copy()
     data[references, 10:13] *= calc(np.array(samples, np.float32))
     log("vertex lighting", len(samples))
     del samples, references
@@ -118,11 +154,42 @@ def write():
         meta(dict(bodies=g.bodies, hinges=g.hinges, materials=g.materials, halos=g.halos))
         i = 0
         for zone, mat, n, ids in surfaces:
-            meta([zone, mat, n, len(ids)])
             v = data[i : i + n]
+            lod = np.empty(0, np.int32)
+            if mat == "bark" and zone in g.sweeps:
+                handled, lod = distant_bark(g.sweeps[zone])
+                assert handled == len(g.zones[zone][mat])
+                assert min(lod) >= 0 and max(lod) < n
+            # Preserve sharp normals, colour changes and separate lightmap islands.
+            if mat in (
+                "bark",
+                "gilt",
+                "crystal",
+                "porcelain",
+                "hide",
+                "steel",
+                "oak",
+                "ivory",
+                "paint",
+                "cloth",
+            ):
+                # Position, normal, both UV sets, lightmap flag. Vertices that
+                # coincide on a smooth profile have the same base tint.
+                key = np.concatenate([np.round(v[:, :10], 5), base_tint[i : i + n]], axis=1)
+                key[key == 0] = 0
+                _, first, inverse = np.unique(key.view("V56").ravel(), return_index=True, return_inverse=True)
+                if len(first) < len(v) * 0.97:
+                    colors = np.zeros((len(first), 3), np.float32)
+                    np.add.at(colors, inverse, v[:, 10:13])
+                    v = v[first]
+                    v[:, 10:13] = colors / np.bincount(inverse)[:, None]
+                    ids = inverse[ids].astype(np.int32)
+                    lod = inverse[lod].astype(np.int32)
+            meta([zone, mat, len(v), len(ids), len(lod)])
             v[:, 10:13] /= 3
             for a, b in ((0, 3), (3, 6), (6, 8), (8, 10), (10, 14)):
                 file.write(v[:, a:b].copy().tobytes())
             file.write(ids.tobytes())
+            file.write(lod.tobytes())
             i += n
     log(len(surfaces), "surfaces", sum(len(s[3]) for s in surfaces) // 3, "triangles")

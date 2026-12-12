@@ -73,7 +73,7 @@ def block(mat, t, p, d, b=0.02, tilt=0):
         v.co = blender((x * d[0] + p[0], y * d[1] + p[1], z * d[2] + p[2] + tilt * y))
     if b:
         bmesh.ops.bevel(
-            bm, geom=bm.edges[:], offset=min(*[s * 0.46 for s in d], b), segments=3, affect="EDGES"
+            bm, geom=bm.edges[:], offset=min(*[s * 0.46 for s in d], b), segments=5, affect="EDGES"
         )
     return finish(bm, mat, t, b != 0)
 
@@ -86,7 +86,7 @@ def ball(mat, t, p, d, n=12):
     finish(bm, mat, t)
 
 
-def sweep(mat, t, path, n=10, flat=1):
+def sweep(mat, t, path, n=14, flat=1):
     bm = bmesh.new()
     last = None
     for i, (x, y, z, r) in enumerate(path):
@@ -111,17 +111,17 @@ def sweep(mat, t, path, n=10, flat=1):
     finish(bm, mat, t)
 
 
-def post(mat, t, x, y, z, profile, n=10, flat=1):
+def post(mat, t, x, y, z, profile, n=14, flat=1):
     sweep(mat, t, [(x, y + a, z, r) for a, r in profile], n, flat)
 
 
-def curl(mat, t, points, r, n=8):
+def curl(mat, t, points, r, n=12):
     p = list(map(Vector, points))
     path = []
     for i in range(len(p) - 1):
-        for k in range(4):
+        for k in range(6):
             a, b, c, d = p[max(0, i - 1)], p[i], p[i + 1], p[min(i + 2, len(p) - 1)]
-            f = k / 4
+            f = k / 6
             v = (
                 2 * b + (c - a) * f + (2 * a - 5 * b + 4 * c - d) * f * f + (3 * b - a - 3 * c + d) * f**3
             ) * 0.5
@@ -249,29 +249,61 @@ with asset("lamp"):
             5,
         )
     ball("steel", gold, (0, 0.666, 0), (0.026, 0.04, 0.026))
+
+
+def vessel(mat, tint, profile, rx=1, rz=1, lift=0, segments=40):
+    """Lathe a wall that folds over the lip. The final ring faces up inside."""
+    bm = bmesh.new()
+    prev = None
+    for y, r in profile:
+        loop = []
+        for a in range(segments):
+            phase = a * 2 * pi / segments
+            point = (rx * r * cos(phase), y + lift * max(0, y - 0.245) * cos(phase), rz * r * sin(phase))
+            loop.append(bm.verts.new(blender(point)))
+        if prev:
+            for k in range(segments):
+                bm.faces.new((prev[k - 1], prev[k], loop[k], loop[k - 1]))
+        else:
+            bm.faces.new(loop[::-1])
+        prev = loop
+    bm.faces.new(loop)
+    assert all(edge.is_manifold for edge in bm.edges)
+    finish(bm, mat, tint)
+
+
 with asset("vase"):
-    post(
-        "ivory",
-        (0.45, 0.62, 0.71),
-        0,
-        0,
-        0,
+    vessel(
+        "porcelain",
+        (0.415, 0.615, 0.794),
         [
             (0, 0.075),
             (0.022, 0.082),
             (0.05, 0.067),
+            (0.109, 0.116),
             (0.152, 0.129),
             (0.207, 0.135),
             (0.26, 0.111),
             (0.29, 0.065),
+            (0.33, 0.056),
             (0.36, 0.056),
             (0.38, 0.08),
-            (0.4, 0.074),
+            (0.394, 0.082),
+            (0.402, 0.074),
+            (0.402, 0.069),
+            (0.392, 0.066),
+            (0.386, 0.067),
+            (0.36, 0.045),
+            (0.325, 0.044),
+            (0.288, 0.054),
+            (0.252, 0.097),
+            (0.205, 0.124),
+            (0.142, 0.114),
+            (0.062, 0.056),
         ],
-        16,
     )
-    for y, r in ((0.02, 0.08), (0.21, 0.135), (0.376, 0.081)):
-        post("steel", gold, 0, y, 0, [(0, r), (0.012, r)], 16)
+    for y, r in ((0.02, 0.081), (0.21, 0.135)):
+        post("steel", gold, 0, y, 0, [(0, r), (0.009, r)], 32)
 with asset("bed"):
     for s in (-1, 1):
         for z in (-1.087, 1.087):
@@ -327,52 +359,63 @@ with asset("bed"):
     ball("oak", walnut, (0, 1.57, -1.091), (0.45, 0.226, 0.067), 20)
     ball("steel", gold, (0, 1.616, -1.018), (0.14, 0.116, 0.025))
 with asset("tub"):
-    for s in (-1, 1):
-        for z in (-0.272, 0.272):
-            ball("steel", gold, (s * 0.615, 0.097, z), (0.073, 0.122, 0.063))
-    # Porcelain basin with rolled lip, built as elliptical loops.
-    bm = bmesh.new()
-    prev = None
-    for y, r in [
-        (0.138, 0.65),
-        (0.164, 0.78),
-        (0.24, 0.84),
-        (0.616, 0.976),
-        (0.648, 1),
-        (0.687, 1),
-        (0.704, 0.957),
-        (0.668, 0.91),
-        (0.283, 0.787),
-        (0.225, 0.705),
-    ]:
-        loop = [
-            bm.verts.new(
-                blender(
-                    (
-                        0.958 * r * cos(a * pi / 20),
-                        y + 0.092 * r * cos(a * pi / 20) * y,
-                        0.44 * r * sin(a * pi / 20),
-                    )
-                )
+    for side in (-1, 1):
+        for z in (-0.231, 0.231):
+            x = 0.563 * side
+            post(
+                "steel",
+                gold,
+                x,
+                0,
+                z,
+                [
+                    (0, 0.048),
+                    (0.018, 0.065),
+                    (0.044, 0.075),
+                    (0.078, 0.05),
+                    (0.123, 0.043),
+                    (0.18, 0.074),
+                    (0.217, 0.099),
+                ],
+                16,
             )
-            for a in range(40)
-        ]
-        if prev:
-            for k in range(40):
-                bm.faces.new((prev[k - 1], prev[k], loop[k], loop[k - 1]))
-        else:
-            bm.faces.new(loop[::-1])
-        prev = loop
-    bm.faces.new(loop)
-    finish(bm, "ivory", ivory)
-    curl(
-        "steel",
-        gold,
-        [(-1, 0, 0), (-1, 0.723, 0), (-0.948, 0.846, 0), (-0.78, 0.846, 0), (-0.74, 0.772, 0)],
-        0.023,
+            for i in range(3):
+                ball("steel", gold, (x + side * 0.041, 0.054, z + (i - 1) * 0.037), (0.053, 0.046, 0.021))
+    # The rolled edge returns to the inner bowl. Both bottom faces are level.
+    vessel(
+        "porcelain",
+        ivory,
+        [
+            (0.138, 0.635),
+            (0.143, 0.71),
+            (0.164, 0.763),
+            (0.203, 0.811),
+            (0.266, 0.836),
+            (0.356, 0.862),
+            (0.536, 0.921),
+            (0.619, 0.962),
+            (0.642, 0.989),
+            (0.658, 1),
+            (0.675, 1),
+            (0.689, 0.991),
+            (0.699, 0.976),
+            (0.701, 0.956),
+            (0.694, 0.936),
+            (0.679, 0.92),
+            (0.644, 0.905),
+            (0.553, 0.857),
+            (0.344, 0.797),
+            (0.278, 0.753),
+            (0.243, 0.687),
+            (0.22, 0.613),
+            (0.214, 0.532),
+            (0.214, 0.433),
+        ],
+        0.958,
+        0.44,
+        0.237,
+        80,
     )
-    for z in (-0.12, 0.12):
-        ball("steel", gold, (-0.987, 0.761, z), (0.04, 0.046, 0.042))
 with asset("horse"):
     for z in (-0.186, 0.186):
         curl(

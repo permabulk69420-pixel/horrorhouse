@@ -13,18 +13,16 @@ from geo import (
     face,
     iron,
     lamp,
-    length,
     local,
     mul,
     picture,
     rod,
     sub,
     turned,
-    unit,
     white,
-    world,
 )
 from house import lantern
+from woodland import oak
 
 U = R.uniform
 leaf_palette = [
@@ -36,56 +34,6 @@ leaf_palette = [
 ]
 moss = (0.319, 0.435, 0.227)
 sand = (0.647, 0.673, 0.625)
-
-
-def branch(p, d, r, depth, close):
-    n = 3 if r < 0.045 else (5 if r < 0.14 else 8)
-    end = add(p, d)
-    ex, ey, ez = world(end)
-    if abs(ex) < 9.44 and -6.54 < ez < 8.592 and ey < 12.0:
-        return
-    rod("bark", p, end, r, (0.886, 0.872, 0.889), r * (0.68 if depth else 0.091), sides=n, caps=False)
-    if depth == 0:
-        return
-    for i in range(2 if depth < 5 else 3):
-        a = U(0, 6.283)
-        vec = unit(add(unit(d), mul((sin(a), U(-0.84, 0.873), cos(a)), U(0.381, 1.613))))
-        if end[1] < 3.25:
-            vec = unit((vec[0], max(0.51, vec[1]), vec[2]))
-        v = mul(vec, length(d) * U(0.562, 0.893))
-        branch(sub(end, mul(unit(d), r * 0.247)), v, r * (0.683 if i == 0 else 0.529), depth - 1, close)
-
-
-def oak(x, z, h, near=True):
-    with local(x, 0, z):
-        r = h * 0.041
-        if near:
-            collision((0, 1.41, 0), (r * 1.746, 3.991, r * 1.746))
-        p = (0, -0.06, 0)
-        if near:
-            for j in range(7):
-                a = j * 0.898
-                rod(
-                    "bark",
-                    (0, r * 1.831, 0),
-                    (cos(a) * r * 2.985, -0.024, sin(a) * r * 2.985),
-                    r * 0.583,
-                    white,
-                    0.042,
-                    sides=6,
-                    caps=False,
-                )
-        for j in range(3):
-            q = add(p, (U(-0.286, 0.286), h * 0.128, U(-0.286, 0.286)))
-            rod("bark", p, q, r, white, r * 0.747, 9 if near else 6, False)
-            p = sub(q, (0, 0.113, 0))
-            r *= 0.816
-            for k in range(2):
-                if j == 0 and (not near or h < 8):
-                    continue
-                a = U(0, pi) + k * pi
-                branch(p, mul((sin(a), U(0.272, 1.367), cos(a)), h * 0.17), r * 0.64, 5 if near else 2, near)
-        branch(p, (U(-0.714, 0.716), h * 0.244, U(-0.616, 0.618)), r, 6 if near else 3, near)
 
 
 def tuft(x, z, size):
@@ -196,7 +144,7 @@ def fence(width, detail=False):
 
 def gate():
     for s in (-1, 1):
-        with local(s * 1.924, 0, 22.51):
+        with local(s * 1.924, 0, 31.51):
             box("brick", 0, 1.376, 0, 0.731, 2.752, 0.714, white, True)
             for a in (0.402, 2.571, 2.763):
                 box("ivory", 0, a, 0, 0.879, 0.127, 0.862, sand)
@@ -208,9 +156,9 @@ def gate():
                 [(0, 0.238), (0.122, 0.108), (0.281, 0.176), (0.424, 0.141), (0.879, 0.012)],
                 iron,
             )
-            with local(yaw=pi if s == -1 else 0):
-                lantern(0, 2.131, -s * 0.609)
-        with local(s * 0.802, 0, 22.564):
+            with local(yaw=pi):
+                lantern(0, 2.131, 0.609)
+        with local(s * 0.802, 0, 31.564):
             for k in range(11):
                 x = (k - 5) * 0.146
                 h = 2.131 + 0.57 * math.cos((x + s * 0.802) * 0.95)
@@ -228,87 +176,79 @@ def gate():
             for y in (0.23, 0.814, 1.72):
                 box("steel", 0, y, 0, 1.586, 0.071, 0.057, iron)
             collision((0, 1.199, 0), (1.658, 2.392, 0.146))
-    with local(z=22.38, yaw=pi):
+    with local(z=31.38, yaw=pi):
         picture("sign", 0, 1.298, 0, 2.197, 0.549)
 
 
 def grounds():
     with local(y=-0.6, name="Drive"):
-        box("soil", 0, -0.24, 0, 72, 0.48, 72, (0.873, 0.816, 0.781), True, skip="fblru", density=0.265)
-        box(
-            "stone",
-            0,
-            -0.064,
-            16.38,
-            2.814,
-            0.142,
-            13.369,
-            (0.825, 0.817, 0.774),
-            skip="fblru",
-            density=0.813,
-        )
+        box("soil", 0, -0.24, 0, 108, 0.48, 108, (0.873, 0.816, 0.781), True, skip="fblru", density=0.192)
+        box("stone", 0, -0.064, 22.64, 3.295, 0.142, 17.82, (0.825, 0.817, 0.774), skip="fblru", density=0.86)
         for s in (-1, 1):
-            for i in range(28):
-                with local(s * 1.451, 0, 9.993 + i * 0.469, U(-0.056, 0.058)):
+            for i in range(38):
+                with local(s * 1.712, 0, 13.974 + i * 0.469, U(-0.039, 0.039)):
                     box("tile", 0, 0.004, 0, 0.183, U(0.062, 0.097), 0.461, sand)
-            carriage(s * 1.869, 11.853 if s == 1 else 15.768)
+            carriage(s * 2.236, 16.737 if s == 1 else 21.731)
         gate()
-        with local(-9.99, 0, 22.51):
-            fence(16.02, True)
-        with local(9.99, 0, 22.51, pi):
-            fence(16.02, True)
+        with local(-14, 0, 31.51):
+            fence(24, True)
+        with local(14, 0, 31.51, pi):
+            fence(24, True)
         for s in (-1, 1):
-            with local(18 * s, 0, 2.25, pi / 2, name="Boundary" + str(s)):
-                fence(40.5)
-        with local(0, 0, -18, 0, name="Beyond"):
-            fence(36)
-        for x, z, h in [
-            (-8.86, 12, 11.8),
-            (7.02, 13.33, 12.1),
-            (-5.36, 17.46, 10.773),
-            (9.616, 19.38, 12.034),
-            (-14.6, 2, 14.14),
-            (13.612, 4.2, 10.57),
-            (14.247, -6.274, 12.53),
-            (-12.75, -9.747, 12.14),
-            (6.56, -10.37, 10.492),
-            (-3.623, -12.331, 14.57),
-        ]:
-            with local(name="Oaks" + str(int(x))):
+            with local(26 * s, 0, 2.75, pi / 2, name="Boundary" + str(s)):
+                fence(57.5)
+        with local(0, 0, -26, name="Beyond"):
+            fence(52)
+        for i, (x, z, h) in enumerate(
+            [
+                (-11.53, 16.92, 15.37),
+                (10.137, 18.57, 15.1),
+                (-6.28, 24.37, 13.1),
+                (7.92, 25.28, 15.864),
+                (-20.61, 6.21, 17.2),
+                (19.837, 7.887, 14.66),
+                (19.881, -7.13, 13.78),
+                (-18.63, -11.3, 16.273),
+                (8.121, -18.911, 13.921),
+                (-6.676, -19.327, 16.713),
+            ]
+        ):
+            with local(name="Oak%02d" % i):
                 oak(x, z, h)
-                for j in range(64):
+                for j in range(87):
                     a = U(0, 2 * pi)
-                    d = U(0.6, 3.204)
+                    d = U(0.639, 4.06)
                     tuft(x + cos(a) * d, z + sin(a) * d, U(0.192, 0.611))
         for s in (-1, 1):
             with local(name="Wood" + str(s)):
-                for i in range(14):
-                    oak(s * U(19.5, 32.6), U(-23, 28), U(9.0, 21.0), False)
-                for i in range(13):
-                    oak(U(-21, 21), s * U(23.6, 33.8), U(9.0, 21.0), False)
+                for i in range(22):
+                    oak(s * U(27.45, 42.11), U(-33, 36), U(11, 25), False)
+            with local(name="Grove" + str(s)):
+                for i in range(21):
+                    oak(U(-29, 29), s * U(32.86, 46), U(12, 24), False)
         with local(name="Briars"):
             for s in (-1, 1):
-                for j in range(91):
-                    tuft(s * U(1.53, 2.264), U(9.883, 22.351), U(0.15, 0.51))
-                for j in range(111):
-                    tuft(s * U(3.2, 10.2), U(8.18, 9.73), U(0.143, 0.57))
-                for j in range(211):
-                    tuft(s * U(9.32, 17.63), U(-16.47, 19.39), U(0.23, 0.68))
-                for j in range(118):
-                    tuft(s * U(0.1, 16.87), U(-17.513, -9.04), U(0.18, 0.62))
+                for j in range(169):
+                    tuft(s * U(1.832, 2.77), U(13.82, 31.35), U(0.15, 0.48))
+                for j in range(187):
+                    tuft(s * U(5.82, 15.24), U(12.218, 14.62), U(0.14, 0.573))
+                for j in range(279):
+                    tuft(s * U(13.651, 25.34), U(-25, 27), U(0.21, 0.71))
+                for j in range(166):
+                    tuft(s * U(0.1, 25.35), U(-25.35, -16.27), U(0.19, 0.69))
             for p in [
-                (-8.804, 8, 0, 5.4),
-                (-6.427, 8, 0, 3.7),
-                (-3.201, 8, 0, 4.6),
-                (8.55, 6, 0, 6.2),
-                (9, 2.138, pi / 2, 4.417),
-                (-9, -0.214, -pi / 2, 6.31),
-                (2, -6, pi, 4.1),
+                (-13.293, 12, 0, 5.76),
+                (-10.247, 12, 0, 3.55),
+                (-4.714, 12, 0, 4.88),
+                (12.794, 9, 0, 6.12),
+                (13.5, 4.719, pi / 2, 5.337),
+                (-13.5, -0.376, -pi / 2, 6.2),
+                (3.976, -12.6, pi, 5.73),
             ]:
                 ivy(*p)
-            for i in range(615):
-                x, z = U(-1.443, 1.443), U(9.913, 22.421)
-                if abs(x) < 0.992 and i % 4:
+            for i in range(842):
+                x, z = U(-1.627, 1.627), U(13.901, 31.287)
+                if abs(x) < 1.119 and i % 4:
                     continue
                 with local(x, U(0.009, 0.016), z, U(0, pi * 2)):
                     face(
@@ -317,8 +257,8 @@ def grounds():
                         R.choice(leaf_palette),
                     )
             for s in (-1, 1):
-                for j in range(39):
-                    x = s * U(3.401, 9.337)
-                    z = U(8.501, 9.543)
+                for j in range(61):
+                    x = s * U(5.796, 13.841)
+                    z = U(12.361, 13.487)
                     sprig(x, U(0.142, 0.412), z, U(0.246, 0.487))
-        carriage(-7.56, -10.407)
+        carriage(-9.66, -16.28)

@@ -3,11 +3,13 @@
 import contextlib
 import random
 from collections import defaultdict
+from itertools import product
 from math import cos, pi, sin, sqrt
 
 library = {}
 zones = defaultdict(lambda: defaultdict(list))
 bodies = defaultdict(list)
+sweeps = defaultdict(dict)
 lamps = []
 halos = []
 hinges = {}
@@ -73,8 +75,8 @@ def collision(p, size, pitch=0):
     bodies[zone].append((world(p), size, angle, pitch))
 
 
-def lamp(p, power=8, r=6, shade=(1, 0.45, 0.16), size=0.13, glow=0.6):
-    lamps.append((*world(p), *mul(shade, power), size, r))
+def lamp(p, power=8, r=6, shade=(1, 0.45, 0.16), size=0.13, glow=0.6, downlight=0):
+    lamps.append((*world(p), *mul(shade, power), size, r, downlight))
     if glow:
         halos.append((world(p), glow, shade))
 
@@ -99,6 +101,9 @@ materials = {
     "ivory": (1, (1.67, 1.73, 1.81), 0.18),
     "portraits": (1, (1.45, 1.45, 1.45), 0.11),
     "rug": (1, (1.23, 1.23, 1.23), 0.01),
+    "runner": (1, (1.2, 1.15, 1.19), 0.028),
+    "myrtle": (1, (1.22, 1.17, 1.19), 0.04),
+    "indigo": (1, (1.19, 1.18, 1.29), 0.04),
     "dial": (1, (1, 1, 1), 0.25),
     "glow": (1, (1, 1, 1), 0),
     "damask": (1.55, (1.45, 1.45, 1.45), 0.02),
@@ -138,9 +143,50 @@ def plane(mat, p, u, v, tint=white, uv=None, density=1):
     face(mat, (a, add(a, u), add(a, add(u, v)), add(a, v)), tint, uv, density=density)
 
 
+def round_edges(mat, center, size, r, tint):
+    """Tangent bevels along the twelve edges and a closed corner at each junction."""
+    axes = (X, Y, Z)
+    inset = tuple(d * 0.5 - r for d in size)
+    for signs in product((-1, 1), repeat=3):
+        base = add(center, tuple(s * d for s, d in zip(signs, inset)))
+        ns = [mul(a, s) for a, s in zip(axes, signs)]
+        ps = [add(base, mul(n, r)) for n in ns]
+        positive = signs[0] * signs[1] * signs[2] == 1
+        if not positive:
+            face(mat, ps[::-1], tint, normals=ns[::-1], density=0)
+        else:
+            face(mat, ps, tint, normals=ns, density=0)
+        for i in range(3):
+            if signs[i] > 0:
+                continue
+            j, k = (i + 1) % 3, (i + 2) % 3
+            if positive:
+                j, k = k, j
+            offset = mul(axes[i], 2 * inset[i])
+            face(
+                mat,
+                (ps[j], ps[k], add(ps[k], offset), add(ps[j], offset)),
+                tint,
+                normals=(ns[j], ns[k], ns[k], ns[j]),
+                density=0,
+            )
+
+
 def box(mat, x, y, z, w, h, d, tint=white, solid=False, skip="", density=1):
     if solid:
         collision((x, y, z), (w, h, d))
+    # Keep structural walls flush. Ease the edges of furniture and small joinery.
+    lo, mid, hi = sorted((w, h, d))
+    bevel = 0
+    if (
+        not skip
+        and mat in ("oak", "tile", "ivory", "steel", "hide", "panel", "paint")
+        and lo >= 0.024
+        and mid >= 0.137
+        and hi <= 4.8
+    ):
+        bevel = min(0.014, lo * 0.136)
+        round_edges(mat, (x, y, z), (w, h, d), bevel, tint)
     for side, off, u, v in (
         ("f", (0, 0, d / 2), (w, 0, 0), (0, h, 0)),
         ("b", (0, 0, -d / 2), (-w, 0, 0), (0, h, 0)),
@@ -150,6 +196,8 @@ def box(mat, x, y, z, w, h, d, tint=white, solid=False, skip="", density=1):
         ("u", (0, -h / 2, 0), (w, 0, 0), (0, 0, d)),
     ):
         if side not in skip:
+            if bevel:
+                u, v = (mul(a, 1 - 2 * bevel / length(a)) for a in (u, v))
             plane(mat, add((x, y, z), off), u, v, tint, density=density)
 
 
@@ -165,7 +213,9 @@ def beam(mat, a, b, w, h=None, tint=white):
         plane(mat, add(center, mul(t, k * 0.5)), mul(u, k), v, tint)
 
 
-def rod(mat, a, b, r, tint=white, r2=None, sides=9, caps=True):
+def rod(mat, a, b, r, tint=white, r2=None, sides=None, caps=True):
+    if sides is None:
+        sides = 20 if r > 0.06 else 14
     t = unit(sub(b, a))
     u = unit(cross(t, Z if abs(t[2]) < 0.98 else X))
     v = cross(t, u)
@@ -179,14 +229,18 @@ def rod(mat, a, b, r, tint=white, r2=None, sides=9, caps=True):
         slope = mul(t, (r - r2) / length(sub(a, b)))
         nn, mm = unit(add(n, slope)), unit(add(m, slope))
         face(mat, (p, q, s, l), tint, normals=(nn, mm, mm, nn), density=0)
-        if caps:
+        if caps is True or caps == "start":
             face(mat, (a, q, p), tint)
+        if caps is True or caps == "end":
             face(mat, (b, l, s), tint)
 
 
-def turned(mat, x, y, z, profile, tint=white, n=10):
-    for (a, r), (b, s) in zip(profile, profile[1:]):
-        rod(mat, (x, y + a, z), (x, y + b, z), r, tint, s, n, False)
+def turned(mat, x, y, z, profile, tint=white, n=18):
+    for i, ((a, r), (b, s)) in enumerate(zip(profile, profile[1:])):
+        cap = "start" if i == 0 else ("end" if i == len(profile) - 2 else False)
+        if len(profile) == 2:
+            cap = True
+        rod(mat, (x, y + a, z), (x, y + b, z), r, tint, s, n, cap)
 
 
 def picture(mat, x, y, z, w, h, tint=white, uv=(0, 0, 1, 1)):
@@ -195,7 +249,17 @@ def picture(mat, x, y, z, w, h, tint=white, uv=(0, 0, 1, 1)):
 
 
 def rug(x, y, z, w, d, tint=white):
-    plane("rug", (x, y + 0.012, z), (w, 0, 0), (0, 0, -d), tint, ((0, 1), (1, 1), (1, 0), (0, 0)))
+    mat = "rug"
+    uv = ((0, 1), (1, 1), (1, 0), (0, 0))
+    if max(w, d) / min(w, d) > 3.0:
+        mat = "runner"
+        if w > d:
+            uv = uv[1:] + uv[:1]
+    elif zone in ("BlueRoom", "Bath", "Nursery"):
+        mat = "indigo"
+    elif zone in ("Study", "Library", "Parlour"):
+        mat = "myrtle"
+    plane(mat, (x, y + 0.012, z), (w, 0, 0), (0, 0, -d), tint, uv)
 
 
 def model(name, x, y, z, yaw=0, scale=1, overrides=None):
