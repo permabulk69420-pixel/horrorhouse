@@ -1,6 +1,9 @@
 shader_type spatial;
 render_mode ambient_light_disabled, diffuse_lambert, specular_disabled, fog_disabled, cull_back;
 
+uniform sampler2D approach : filter_linear, repeat_disable;
+uniform sampler2D cutting : filter_linear, repeat_disable;
+uniform sampler2D station : filter_linear, repeat_disable;
 uniform sampler2D rooms : filter_linear, repeat_disable;
 uniform sampler2D paint : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D relief : hint_normal, filter_linear_mipmap, repeat_disable;
@@ -15,22 +18,40 @@ varying vec3 gradient_z;
 
 // XZ slices are contiguous in Y. Interpolate the two surrounding slices
 // per vertex. Both eyes evaluate the same world-space lighting.
-vec3 irradiance(vec2 uv, float fraction, float tile) {
+vec3 irradiance(sampler2D atlas, vec2 uv, float fraction, float tile, float step_y) {
     uv.x += tile * 0.25;
-    vec3 a = textureLod(rooms, uv, 0.0).rgb;
-    vec3 b = textureLod(rooms, uv + vec2(0.0, 1.0/18.0), 0.0).rgb;
+    vec3 a = textureLod(atlas, uv, 0.0).rgb;
+    vec3 b = textureLod(atlas, uv + vec2(0.0, step_y), 0.0).rgb;
     return mix(a, b, fraction);
+}
+
+mat4 field(sampler2D atlas, vec3 p, vec3 cells) {
+    vec3 grid = clamp(p,vec3(0.),cells-vec3(1.,1.001,1.));
+    vec2 uv = (grid.xz + vec2(.5, .5+cells.z*floor(grid.y))) / vec2(4.*cells.x,cells.y*cells.z);
+    float f = fract(grid.y);
+    float h = 1./cells.y;
+    return mat4(vec4(irradiance(atlas,uv,f,0.,h)*(255./96.),0.),
+        vec4((irradiance(atlas,uv,f,1.,h)*255.-128.)/128.,0.),
+        vec4((irradiance(atlas,uv,f,2.,h)*255.-128.)/128.,0.),
+        vec4((irradiance(atlas,uv,f,3.,h)*255.-128.)/128.,0.));
 }
 
 void vertex() {
     vec3 p = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-    vec3 grid = clamp(2.0*p + vec3(102.,2.,120.), vec3(0.),vec3(175.,16.999,185.));
-    vec2 uv = (grid.xz + vec2(.5, .5 + 186.*floor(grid.y))) / vec2(704.,3348.);
-    float f = fract(grid.y);
-    ambient = irradiance(uv, f, 0.) * (255./96.);
-    gradient_x = (irradiance(uv, f, 1.) * 255. - 128.) / 128.;
-    gradient_y = (irradiance(uv, f, 2.) * 255. - 128.) / 128.;
-    gradient_z = (irradiance(uv, f, 3.) * 255. - 128.) / 128.;
+    mat4 light;
+    if(p.x < -355.) {
+        light = field(station, 2.*p+vec3(896.,2.,-270.), vec3(192.,18.,160.));
+    } else if(p.x < -72.) {
+        light = field(cutting, p+vec3(356.,1.,-50.), vec3(286.,4.,180.));
+    } else if(p.z > 32.) {
+        light = field(approach, p+vec3(74.,1.,-28.), vec3(124.,4.,108.));
+    } else {
+        light = field(rooms, 2.*p+vec3(102.,2.,120.), vec3(176.,18.,186.));
+    }
+    ambient = light[0].rgb;
+    gradient_x = light[1].rgb;
+    gradient_y = light[2].rgb;
+    gradient_z = light[3].rgb;
 }
 
 vec3 directional(vec3 n) {

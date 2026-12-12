@@ -1,8 +1,9 @@
 extends SceneTree
 
-const INPUT = "res://tools/cache/estate.bin"
+var district := "estate"
+var lightmap := "light"
 var estate := Node3D.new()
-var file := FileAccess.open(INPUT, FileAccess.READ)
+var file: FileAccess
 var meta: Dictionary
 var surfaces := {}
 var rooms := {}
@@ -58,8 +59,18 @@ func material(key):
         m.set_shader_parameter("dust",load("res://art/cloud.jpg"))
         surfaces[key] = m
         return m
+    if key in ["electric","fault"]:
+        m.shader = load("res://tube.gdshader")
+        m.set_shader_parameter("surface",load("res://art/brands.jpg"))
+        m.set_shader_parameter("failing",key == "fault")
+        surfaces[key] = m
+        return m
     var tex = "ivory" if key in ["glass","glow"] else key
-    if key in ["fieldstone","barnwood","lawn"]:
+    if key in ["bitumen","slab"]:
+        m.shader = load("res://paving.gdshader")
+        m.set_shader_parameter("forecourt",district == "station")
+        m.set_shader_parameter("relief",load("res://art/"+key+"_relief.jpg"))
+    elif key in ["fieldstone","barnwood","lawn"]:
         m.shader = load("res://landscape.gdshader")
         if key == "lawn":
             tex = "soil"
@@ -71,26 +82,34 @@ func material(key):
     else:
         m.shader = load("res://finish.gdshader")
         m.set_shader_parameter("mode",1 if key=="glow" else (2 if key=="glass" else 0))
+    if key == "labels": tex = "brands"
     if key == "iron": tex = "steel"
     if key in ["gilt","porcelain","crystal"]: tex = "ivory" if key != "gilt" else "steel"
     m.set_shader_parameter("surface",load("res://art/"+tex+(".png" if key=="portraits" else ".jpg")))
-    m.set_shader_parameter("irradiance",load("res://art/light.png"))
+    m.set_shader_parameter("irradiance",load("res://art/"+lightmap+".png"))
     m.set_shader_parameter("gain",vec(info[1]))
-    m.set_shader_parameter("polish",info[2])
+    if not key in ["bitumen","slab"]: m.set_shader_parameter("polish",info[2])
     if key in ["gilt","porcelain","crystal","steel"]:
         m.set_shader_parameter("mode",3)
     surfaces[key] = m
     return m
 
 func _initialize():
-    estate.name = "Estate"
+    var args := OS.get_cmdline_user_args()
+    if args.size():
+        district = args[0]
+        lightmap = district + "_light"
+    file = FileAccess.open("res://tools/cache/"+district+".bin",FileAccess.READ)
+    estate.name = district.capitalize()
     meta = read_meta()
-    var vis := FileAccess.open("res://tools/cache/visibility.bin", FileAccess.READ)
-    var layout: Dictionary = JSON.parse_string(vis.get_buffer(vis.get_32()).get_string_from_utf8())
-    var groups: Array = layout.groups
-    layout.erase("groups")
-    estate.set_meta("visibility_grid", layout)
-    estate.set_meta("visibility_rows", vis.get_buffer(vis.get_length() - vis.get_position()))
+    var groups: Array = []
+    if district == "estate":
+        var vis := FileAccess.open("res://tools/cache/visibility.bin", FileAccess.READ)
+        var layout: Dictionary = JSON.parse_string(vis.get_buffer(vis.get_32()).get_string_from_utf8())
+        groups = layout.groups
+        layout.erase("groups")
+        estate.set_meta("visibility_grid", layout)
+        estate.set_meta("visibility_rows", vis.get_buffer(vis.get_length() - vis.get_position()))
     var group_meshes := {}
     var surface_id := 0
     while file.get_position() < file.get_length():
@@ -104,7 +123,7 @@ func _initialize():
                 section.rotation.y = meta.hinges[room][1]
             rooms[room] = section
         var zone = rooms[room]
-        var group := int(groups[surface_id])
+        var group := int(groups[surface_id]) if not groups.is_empty() else 0
         surface_id += 1
         var key := room + "_" + str(group)
         if not group_meshes.has(key):
@@ -122,7 +141,7 @@ func _initialize():
         arrays[Mesh.ARRAY_TEX_UV2] = buffer(TYPE_PACKED_VECTOR2_ARRAY,n,2)
         arrays[Mesh.ARRAY_COLOR] = buffer(TYPE_PACKED_COLOR_ARRAY,n,4)
         arrays[Mesh.ARRAY_INDEX] = buffer(TYPE_PACKED_INT32_ARRAY,header[3],1)
-        if header[1] in ["fieldstone","barnwood"]:
+        if header[1] in ["fieldstone","barnwood","slab","bitumen"]:
             # Generate MikkTSpace once, only on the normal-mapped surfaces.
             var source := ArrayMesh.new()
             source.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
@@ -142,7 +161,7 @@ func _initialize():
             lods[.014] = buffer(TYPE_PACKED_INT32_ARRAY,header[4],1)
         mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], lods)
         mesh.surface_set_material(mesh.get_surface_count()-1,material(header[1]))
-    assert(surface_id == groups.size())
+    assert(groups.is_empty() or surface_id == groups.size())
     for key in meta.bodies:
         var zone = rooms[key]
         var body = child(zone,StaticBody3D.new(),"Solid")
@@ -168,7 +187,7 @@ func _initialize():
     halos.extra_cull_margin = 2.
     var scene := PackedScene.new()
     assert(scene.pack(estate)==OK)
-    var err = ResourceSaver.save(scene,"res://art/estate.scn",ResourceSaver.FLAG_COMPRESS)
-    print("Estate saved: ",error_string(err))
+    var err = ResourceSaver.save(scene,"res://art/"+district+".scn",ResourceSaver.FLAG_COMPRESS)
+    print(estate.name," saved: ",error_string(err))
     estate.free()
     quit(err)

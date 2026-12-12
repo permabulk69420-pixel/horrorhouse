@@ -27,6 +27,9 @@ static func surface(color: Texture2D, normal: Texture2D, finish: Texture2D, skin
     var material := ShaderMaterial.new()
     material.shader = SHADER
     material.set_shader_parameter("rooms", ROOM_LIGHT)
+    material.set_shader_parameter("approach", preload("approach_light.png"))
+    material.set_shader_parameter("cutting", preload("cutting_light.png"))
+    material.set_shader_parameter("station", preload("station_light.png"))
     material.set_shader_parameter("paint", color)
     material.set_shader_parameter("relief", normal)
     material.set_shader_parameter("has_relief", normal != null)

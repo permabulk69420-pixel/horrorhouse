@@ -74,6 +74,26 @@ func run():
         "gold":[Vector3(5.982,5.21,-1.913),Vector3(9.189,4.84,-5.853)],
         "porch":[Vector3(-.871,1.15,17.783),Vector3(-.15,1.89,9)],
     }
+    var outside = {
+        "outbound":[Vector3(0,1.05,29.6),Vector3(0,1.343,44.5)],
+        "turn":[Vector3(0,1.05,66.1),Vector3(1.268,1.456,79.8)],
+        "junction":[Vector3(-2,1.05,80.48),Vector3(-18,1.649,79.43)],
+        "bend":[Vector3(-100,1.05,93.34),Vector3(-115,1.22,104)],
+        "bridge":[Vector3(-157,1.045,118.32),Vector3(-176,1.22,115.4)],
+        "arrival":[Vector3(-341,1.04,198.1),Vector3(-383,3.71,193)],
+        "station":[Vector3(-370.4,1.04,199.5),Vector3(-391.8,2.84,186)],
+        "roadside":[Vector3(-376.62,1.04,204.6),Vector3(-395.42,2.75,185.6)],
+        "islands":[Vector3(-397.72,1.04,196.92),Vector3(-401.9,2.14,179.5)],
+        "dispensers":[Vector3(-397.845,1.04,188.46),Vector3(-395.63,1.13,185.18)],
+        "shop":[Vector3(-404.661,1.07,169.1),Vector3(-410.763,.71,165.862)],
+        "counter":[Vector3(-405.146,1.06,164.264),Vector3(-400.889,.785,167.933)],
+        "garage":[Vector3(-393.135,1.06,172.281),Vector3(-390.823,.816,164.419)],
+        "truck":[Vector3(-412.067,1.06,190.4),Vector3(-416.673,.57,184.167)],
+        "shopfront":[Vector3(-408.45,1.045,176.6),Vector3(-406.033,1.899,170.97)],
+        "return":[Vector3(0,1.045,47.67),Vector3(0,2.18,11.)],
+    }
+    views.merge(outside)
+    camera.far=95.
     var args := OS.get_cmdline_user_args()
     var compare := args.has("--tree-cost")
     if compare:
@@ -84,6 +104,13 @@ func run():
                 part.layers = 1 << 19
     for key in views:
         if args.size() and not key in args:continue
+        if key in outside:
+            var walker = scene.get_node("Walker")
+            walker.set_physics_process(false)
+            walker.position=views[key][0]-Vector3.UP*1.64
+            scene._process(0.)
+            while not scene.pending.is_empty():
+                await process_frame
         camera.look_at_from_position(views[key][0],views[key][1])
         for i in 3:await RenderingServer.frame_post_draw
         root.get_texture().get_image().save_png("/tmp/"+key+".png")

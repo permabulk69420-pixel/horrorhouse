@@ -53,5 +53,6 @@ for collection in bpy.context.scene.collection.children:
                         (mat["surface"], pts, list(mat["tint"]), uv, n, lm, obj.get("cast", True))
                     )
 
-print("Carriage house", [(key, len(batch["faces"])) for key, batch in out.items()])
-Path("tools/cache/carriage.json").write_text(json.dumps(out, separators=(",", ":")))
+name = "station" if Path(bpy.data.filepath).stem == "Rook" else "carriage"
+print(name, [(key, len(batch["faces"])) for key, batch in out.items()])
+Path(f"tools/cache/{name}.json").write_text(json.dumps(out, separators=(",", ":")))

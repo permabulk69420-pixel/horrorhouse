@@ -29,29 +29,38 @@ def sample(pts, norms):
     return w, h
 
 
-def moving_light(calc):
-    """Sample the house bake from six directions on a half-metre grid.
+def moving_light(calc, district):
+    """Sample six directions at 0.5 m indoors and 1 m along the road.
 
     Four horizontal tiles hold the mean and the three signed gradients. Stack
     XZ slices vertically for filtering in the Compatibility renderer.
     """
-    y, z, x = np.mgrid[-2:16, -120:66, -102:74]
+    if district == "approach":
+        y,z,x = np.mgrid[-1:3, 28:136, -74:50] * 2
+    elif district == "cutting":
+        y,z,x = np.mgrid[-1:3, 50:230, -356:-70] * 2
+    elif district == "station":
+        y, z, x = np.mgrid[-2:16, 270:430, -896:-704]
+    else:
+        y, z, x = np.mgrid[-2:16, -120:66, -102:74]
     points = np.column_stack((x.ravel(), y.ravel(), z.ravel())).astype(np.float32) * 0.5
     axes = np.eye(3, dtype=np.float32)
     dirs = np.vstack((axes, -axes))
     samples = np.empty((6, len(points), 6), dtype=np.float32)
     samples[:, :, :3] = points
     samples[:, :, 3:] = dirs[:, None, :]
-    field = calc(samples.reshape(-1, 6)).reshape(6, 18 * 186, 176, 3)
+    field = calc(samples.reshape(-1, 6)).reshape(6, -1, x.shape[2], 3)
     tiles = [field.mean(axis=0) * 96]
     for i in range(3):
         tiles.append(128 + (field[i] - field[i + 3]) * 64)
     atlas = np.clip(np.rint(np.concatenate(tiles, axis=1)), 0, 255).astype(np.uint8)
-    Image.fromarray(atlas).save("vr/room_light.png")
+    name = "room" if district == "estate" else district
+    Image.fromarray(atlas).save(f"vr/{name}_light.png")
     log("moving light", len(points), "probes")
 
 
-def write(probes_only=False):
+def write(probes_only=False, district="estate", size=SIZE, density_scale=DENSITY):
+    lightmap = "light" if district == "estate" else district+"_light"
     charts = []
     tris = []
     surfaces = []
@@ -77,16 +86,16 @@ def write(probes_only=False):
                 if details and index not in details:
                     distant.extend(indices[-(6 if len(points) == 4 else 3) :])
                 use = False
-                if len(points) == 4 and density and mat not in ("glow", "glass", "pane", "twig"):
+                if len(points) == 4 and density and mat not in ("glow", "glass", "pane", "twig", "electric", "fault"):
                     w, h = sample(points, norms)
                     if w * h > 0.128 and min(w, h) > 0.095:
-                        a, b = (max(2, ceil(k * DENSITY * density)) for k in (w, h))
+                        a, b = (max(2, ceil(k * density_scale * density)) for k in (w, h))
                         charts.append((a + 4, b + 4, points, norms[0], count))
                         use = True
                 center = mul(tuple(map(sum, zip(*points))), 1 / len(points))
                 for p, n, tex in zip(points, norms, uv):
                     verts.append((*p, *n, *tex, 0.0, 0.0, *tint, 1.0 if use else 0.0))
-                    if not use and mat not in ("glow", "glass", "pane", "twig"):
+                    if not use and mat not in ("glow", "glass", "pane", "twig", "electric", "fault"):
                         samples.append((*add(p, mul(sub(center, p), 0.016)), *n))
                         references.append(count)
                     count += 1
@@ -114,7 +123,7 @@ def write(probes_only=False):
         bake(len(tri), ptr(tri), len(lights), ptr(lights), len(v), ptr(v), ptr(out), quality)
         return out
 
-    moving_light(calc)
+    moving_light(calc, district)
     if probes_only:
         return
 
@@ -125,16 +134,16 @@ def write(probes_only=False):
     data[references, 10:13] *= calc(np.array(samples, np.float32))
     log("vertex lighting", len(samples))
     del samples, references
-    pixels = np.zeros((SIZE, SIZE, 6), np.float32)
+    pixels = np.zeros((size, size, 6), np.float32)
     x = y = row = 0
     for w, h, points, n, i in sorted(charts, key=lambda c: -c[1]):
-        if x + w > SIZE:
+        if x + w > size:
             y += row
             row = x = 0
         row = max(row, h)
-        assert y + h <= SIZE, ("lightmap full", w, h)
+        assert y + h <= size, ("lightmap full", w, h)
         data[i : i + 4, 8:10] = (
-            np.array([[x + 2, y + 2], [x + w - 2, y + 2], [x + w - 2, y + h - 2], [x + 2, y + h - 2]]) / SIZE
+            np.array([[x + 2, y + 2], [x + w - 2, y + 2], [x + w - 2, y + h - 2], [x + 2, y + h - 2]]) / size
         )
         p, q, _, r = np.asarray(points)
         us = np.clip((np.arange(w) - 1.5) / (w - 4), 0.001, 0.999)
@@ -144,12 +153,12 @@ def write(probes_only=False):
         region[:, :, 3:] = n
         x += w
     log("lightmap occupied rows", y + row, "charts", len(charts))
-    atlas = np.zeros((SIZE, SIZE, 3), np.uint8)
-    rgb = calc(pixels[: y + row].reshape(-1, 6)).reshape(y + row, SIZE, 3)
+    atlas = np.zeros((size, size, 3), np.uint8)
+    rgb = calc(pixels[: y + row].reshape(-1, 6)).reshape(y + row, size, 3)
     atlas[: y + row] = np.clip(np.rint(rgb * 76), 0, 255)
-    Image.fromarray(atlas).save("art/light.png", compress_level=2)
+    Image.fromarray(atlas).save(f"art/{lightmap}.png", compress_level=2)
     log("baked")
-    with open("tools/cache/estate.bin", "wb") as file:
+    with open(f"tools/cache/{district}.bin", "wb") as file:
 
         def meta(obj):
             raw = json.dumps(obj).encode("utf8")

@@ -270,7 +270,8 @@ def gate():
             )
             with local(yaw=pi):
                 lantern(0, 2.131, 0.609)
-        with local(s * 0.802, 0, 31.564):
+        # Both gate leaves are held open, including their collision and shadows.
+        with local(s * 1.426, 0, 32.392, s * pi/2):
             arch = []
             for k in range(11):
                 x = (k - 5) * 0.146
@@ -282,7 +283,7 @@ def gate():
             for y in (.23, .814, 1.72):
                 box("iron", 0, y, 0, 1.586, .071, .062, iron)
             collision((0, 1.199, 0), (1.658, 2.392, 0.146))
-    with local(z=31.38, yaw=pi):
+    with local(4.735,0,31.252,pi):
         picture("sign", 0, 1.298, 0, 2.197, 0.549)
 
 
@@ -312,7 +313,10 @@ def grounds():
             with local(name="Grove" + str(s)):
                 for i in range(21):
                     z = -58.49 if s < 0 else 31.51
-                    oak(U(-54, 41), z + s * U(1.95, 14.49), U(12, 24))
+                    x = U(-54, 41)
+                    if s == 1 and abs(x) < 6.2:
+                        x += 7.0 if x>0 else -7.0
+                    oak(x, z + s * U(1.95, 14.49), U(12, 24))
         with local(name="Briars"):
             for s in (-1, 1):
                 for j in range(169):

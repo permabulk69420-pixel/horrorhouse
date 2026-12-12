@@ -20,6 +20,9 @@ CACHE = Path("tools/cache")
 LEVELS = [-1.4, .64, 1.32, 2.07, 3.45, 4.83, 5.67, 7.4]
 X0, Z0, NX, NZ, STEP = -51, -60, 116, 124, .75
 PAD = .21
+# A second, single-storey grid covers the view back across the wall from the
+# road. Its samples follow the seven house levels in the same packed table.
+ROAD = dict(x0=-174, z0=33, nx=105, nz=56, step=2, bottom=-1.4, top=3.45)
 
 
 def head_cells():
@@ -161,7 +164,14 @@ def outdoor_cells():
     bounds[mapping] = full
     np.minimum.at(bounds[:, :3], mapping, full[:, :3])
     np.maximum.at(bounds[:, 3:], mapping, full[:, 3:])
-    return bounds, mapping
+    z,x = np.mgrid[:ROAD["nz"], :ROAD["nx"]]
+    step = ROAD["step"]
+    x,z = ROAD["x0"]+x*step, ROAD["z0"]+z*step
+    low = np.full_like(x, ROAD["bottom"], dtype=float)
+    high = np.full_like(x, ROAD["top"], dtype=float)
+    lane = np.stack([x-PAD, low-PAD, z-PAD, x+step+PAD, high+PAD, z+step+PAD],axis=-1)
+    lane = lane.reshape(-1,6).astype("f")
+    return np.vstack([bounds,lane]), np.r_[mapping, np.arange(len(lane))+len(bounds)]
 
 
 def bake():
@@ -188,6 +198,8 @@ def bake():
             reach = 38.
         elif zone in ("BarnCart", "BarnCourt", "BarnStores", "BarnLoft", "BarnFrame", "KitchenGarden"):
             reach = 58.
+        elif mat in ("porcelain", "gilt", "crystal", "hide", "cloth", "rug", "runner", "portraits"):
+            reach = 37.
         elif zone.startswith("Boundary") and mat in ("soil", "paint"):
             reach = 48.
         else:
@@ -225,7 +237,7 @@ def group(parts, flags):
             masks.append(mask)
     data = np.packbits(np.stack(masks, axis=1), axis=1, bitorder="little")
     meta = dict(groups=indices, x0=X0, z0=Z0, nx=NX, nz=NZ, step=STEP, heights=LEVELS,
-                stride=data.shape[1], size=len(masks))
+                stride=data.shape[1], size=len(masks), road=ROAD)
     with (CACHE / "visibility.bin").open("wb") as f:
         header = json.dumps(meta).encode()
         f.write(struct.pack("<I", len(header)))

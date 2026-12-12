@@ -6,12 +6,19 @@ mkdir -p tools/cache
 blender --background --factory-startup --python-exit-code 1 --python tools/workshop.py
 blender --background --disable-autoexec art_source/Oaks.blend --python-exit-code 1 --python tools/export_trees.py
 blender --background --disable-autoexec art_source/CarriageHouse.blend --python-exit-code 1 --python tools/export_carriage.py
+python3 tools/brands.py
+blender --background --disable-autoexec art_source/Rook.blend --python-exit-code 1 --python tools/export_carriage.py
 python3 tools/paths.py
 python3 tools/test_geometry.py
 g++ -std=c++17 -O3 -ffast-math -fopenmp -fPIC -shared tools/bake.cpp -lembree4 -o tools/cache/bake.so
 python3 tools/make.py
 g++ -std=c++17 -O3 -fopenmp -fPIC -shared tools/visibility.cpp -o tools/cache/visibility.so
 python3 tools/visibility.py
+for area in approach cutting station; do python3 tools/roads.py "$area"; done
 godot --headless --xr-mode off --import
 godot --headless --xr-mode off --script tools/pack.gd
+for area in approach cutting station; do
+    godot --headless --xr-mode off --script tools/pack.gd -- "$area"
+done
 godot --headless --xr-mode off --fixed-fps 72 --script tools/walk_test.gd
+godot --headless --xr-mode off --fixed-fps 72 --script tools/road_test.gd

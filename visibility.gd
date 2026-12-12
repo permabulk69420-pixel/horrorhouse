@@ -6,7 +6,7 @@ const DARK := -2
 const INVALID := -3
 const MARGIN := .075
 
-@onready var estate: Node3D = $"../Estate"
+var estate: Node3D
 @onready var rig = $"../Walker/Origin/Hands"
 var batches: Array[MeshInstance3D] = []
 var rows: PackedByteArray
@@ -14,6 +14,8 @@ var heights: PackedFloat32Array
 var start: Vector2i
 var width: int
 var depth: int
+var road: Dictionary
+var house_cells: int
 var stride: int
 var step: float
 var eye_cell := INVALID
@@ -23,9 +25,18 @@ var enabled := true
 func _ready() -> void:
     # Update after controller transforms and before rendering either eye.
     process_priority = 90
-    if not estate.has_meta("visibility_grid"):
+    set_process(false)
+
+func bind_estate(section: Node3D) -> void:
+    batches.clear()
+    rows.clear()
+    estate = section
+    eye_cell = INVALID
+    lamp_cell = INVALID
+    if estate == null or not estate.has_meta("visibility_grid"):
         set_process(false)
         return
+    set_process(true)
     var grid: Dictionary = estate.get_meta("visibility_grid")
     rows = estate.get_meta("visibility_rows")
     heights = PackedFloat32Array(grid.heights)
@@ -34,11 +45,13 @@ func _ready() -> void:
     depth = int(grid.nz)
     stride = int(grid.stride)
     step = float(grid.step)
+    road = grid.road
+    house_cells = width * depth * (heights.size()-1)
     batches.resize(int(grid.size))
     for mesh in estate.find_children("Geometry*", "MeshInstance3D"):
         if mesh.has_meta("visibility_group"):
             batches[mesh.get_meta("visibility_group")] = mesh
-    if batches.has(null) or rows.size() != width * depth * (heights.size()-1) * stride:
+    if batches.has(null) or rows.size() != (house_cells + int(road.nx)*int(road.nz)) * stride:
         push_warning("Invalid visibility grid. Keeping all geometry visible.")
         set_process(false)
         batches.clear()
@@ -48,7 +61,12 @@ func cell(p: Vector3, previous: int = INVALID) -> int:
     # for hysteresis and retain the rest for stereo separation and late poses.
     var x := (p.x - start.x) / step
     var z := (p.z - start.y) / step
-    if previous >= 0:
+    if p.z >= road.z0 and p.y >= road.bottom and p.y < road.top:
+        var rx := floori((p.x - float(road.x0)) / float(road.step))
+        var rz := floori((p.z - float(road.z0)) / float(road.step))
+        if rx >= 0 and rx < road.nx and rz < road.nz:
+            return house_cells + rz*int(road.nx) + rx
+    if previous >= 0 and previous < house_cells:
         var cx := previous % width
         @warning_ignore("integer_division")
         var cz := (previous / width) % depth

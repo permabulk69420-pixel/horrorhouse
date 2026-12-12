@@ -1,0 +1,55 @@
+shader_type spatial;
+render_mode ambient_light_disabled, diffuse_lambert, specular_disabled, fog_disabled;
+
+uniform sampler2D surface : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D irradiance : repeat_disable, filter_linear;
+uniform sampler2D relief : repeat_enable, filter_linear_mipmap;
+uniform vec3 gain;
+uniform bool forecourt;
+varying vec3 world_pos;
+void vertex() {
+    world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.)).xyz;
+}
+
+// Approximate the wide specular streak of a fixed emitter. The reflected ray
+// uses the current eye in world space, without a second camera or screen copy.
+float streak(vec3 point, vec3 ray, float width) {
+    float along = dot(point.xz,ray.xz) / max(.05,dot(ray.xz,ray.xz));
+    vec3 d = point - ray * max(0.,along);
+    d.y *= .31;
+    float lobe = width / (width + dot(d,d));
+    return lobe*lobe * (1. - smoothstep(7.,41.,length(point)));
+}
+
+void fragment() {
+    vec3 tex = texture(surface,UV).rgb;
+    vec3 map = texture(relief,UV).rgb;
+    vec2 slope = (map.rg-.5)*1.35;
+    NORMAL = normalize(mat3(TANGENT,BINORMAL,NORMAL)*vec3(slope,sqrt(max(.01,1.-dot(slope,slope)))));
+    vec3 n = mat3(INV_VIEW_MATRIX)*NORMAL;
+    vec3 eye = mat3(INV_VIEW_MATRIX)*VIEW;
+    vec3 direct = COLOR.rgb*3.*gain*mix(vec3(1.),texture(irradiance,UV2).rgb*3.35526,COLOR.a);
+    vec2 uv = world_pos.xz;
+    float patch = texture(surface,uv*.072+vec2(.37,.1)).r + .44*texture(surface,uv*.175).b;
+    float water = (1.-smoothstep(.408,.628,patch+.142*map.b)) * smoothstep(.63,.98,n.y);
+    vec3 base = direct*tex*(1.36-.41*water);
+    vec3 ray = reflect(-eye,normalize(mix(n,vec3(0.,1.,0.),.56+.36*water)));
+    float rim = 1.-clamp(dot(eye,n),0.,1.);
+    vec3 gloss = vec3(.022,.036,.072)*rim*rim + vec3(.13,.18,.28)*pow(max(0.,dot(ray,normalize(vec3(.133,.639,-.936)))),39.);
+    if(forecourt){
+        vec3 p = world_pos - vec3(-400.,-.6,175.);
+        float cover = smoothstep(-4.,-.75,p.z);
+        gloss += vec3(.863,.107,.052)*streak(vec3(-6.,6.367,-4.)-p,ray,2.89);
+        gloss += vec3(.97,.122,.087)*streak(vec3(16.83,7.85,16.47)-p,ray,1.92);
+        gloss += vec3(.04,.53,.638)*streak(vec3(16.83,3.664,16.47)-p,ray,.994);
+        gloss += vec3(.14,.65,.723)*(streak(vec3(-9.66,4.98,11.74)-p,ray,.89)
+            + streak(vec3(6.67,4.98,11.74)-p,ray,.89)
+            + streak(vec3(-3.51,4.98,11.74)-p,ray,1.25));
+        gloss *= cover;
+    }
+    float d = length(VERTEX);
+    float mist = (1.-smoothstep(-.59,-.12,world_pos.y))*smoothstep(5.,28.,d);
+    vec3 wet = base + gloss*(.114+1.12*water)*(.46+.54*rim);
+    EMISSION = mix(wet,vec3(.015,.028,.051),max(mist*.49,smoothstep(27.,64.,d)));
+    ALBEDO = tex*gain;
+}

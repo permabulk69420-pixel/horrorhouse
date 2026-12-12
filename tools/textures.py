@@ -24,6 +24,13 @@ source = dict(
     fieldstone="castle_brick_01",
     barnwood="old_planks_02",
     gravel="leaf_scattered_gravel",
+    bitumen="asphalt_02",
+    slab="cracked_concrete_02",
+    blockwork="concrete_block_wall",
+    zinc="worn_corrugated_iron",
+    enamel="rusty_metal_sheet",
+    shale="rock_face_04",
+    shutter="rusty_metal_shutter",
     straw="withered_grass",
     stone="grassy_cobblestone",
     cloth="fabric_pattern_05",
@@ -53,7 +60,7 @@ def process(item):
         fetch("https://api.polyhaven.com/files/" + asset, cache / (asset + ".json")).read_text()
     )
 
-    relief = name in ("fieldstone", "barnwood")
+    relief = name in ("fieldstone", "barnwood", "bitumen", "slab")
 
     def channel(k):
         large = name == "oak_bark" or relief
@@ -70,6 +77,8 @@ def process(item):
         0.3 + 0.7 * ao
     )
     color = img * shade[:, :, None]
+    if name == "enamel":
+        color = np.repeat(color.mean(axis=2, keepdims=True), 3, axis=2) * 1.41
     if relief:
         # Two-channel OpenGL tangent normal and linear roughness. Keep the
         # ambient occlusion in the colour map for the baked night lighting.
