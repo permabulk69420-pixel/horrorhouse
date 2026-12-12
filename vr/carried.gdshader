@@ -1,11 +1,12 @@
 shader_type spatial;
-render_mode unshaded, fog_disabled, cull_back;
+render_mode ambient_light_disabled, diffuse_lambert, specular_disabled, fog_disabled, cull_back;
 
 uniform sampler2D rooms : filter_linear, repeat_disable;
 uniform sampler2D paint : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D relief : hint_normal, filter_linear_mipmap, repeat_disable;
 uniform sampler2D finish_map : filter_linear_mipmap, repeat_disable;
 uniform bool skin;
+uniform bool pickup;
 uniform bool has_relief;
 varying vec3 ambient;
 varying vec3 gradient_x;
@@ -51,13 +52,22 @@ void fragment() {
     vec3 n = mat3(INV_VIEW_MATRIX) * normal;
     vec3 eye = mat3(INV_VIEW_MATRIX) * VIEW;
     vec3 diffuse = max(ambient*.38, ambient + directional(n));
+    // A faint cool edge keeps a loose prop readable against dark paving.
+    if (pickup) {
+        diffuse = max(diffuse, vec3(.078, .094, .13) * (.78 + .22*n.y));
+    }
     vec3 reflected = max(vec3(0.),directional(reflect(-eye, n)));
     float edge = pow(1.0 - clamp(dot(normal, VIEW), 0., 1.), 4.);
     vec3 f0 = mix(vec3(skin ? .10 : .15), color, metal);
     vec3 sheen = (ambient*.14 + reflected*(1.45 - roughness)) *
         (f0 + edge*.30) * (1.0 - .69 * roughness);
     vec3 rgb = color*diffuse*(1.0 - .36*metal) + sheen;
+    if (pickup) {
+        rgb += vec3(.017, .027, .044)*edge;
+    }
     // Match the shadow response of the baked wood and cloth around the player.
     rgb *= 1. + .36*(1.-smoothstep(.018,.20,dot(rgb,vec3(.213,.715,.072))));
-    ALBEDO = rgb / (1. + max(rgb-.75,vec3(0.)));
+    // Only loose and held pickups receive extra light from the handheld torch.
+    ALBEDO = pickup ? color : vec3(0.);
+    EMISSION = rgb / (1. + max(rgb-.75,vec3(0.)));
 }

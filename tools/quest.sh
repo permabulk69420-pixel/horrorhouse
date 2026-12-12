@@ -9,7 +9,7 @@ mkdir -p build
 touch build/.gdignore
 godot --headless --xr-mode off --import
 godot --headless --xr-mode off --fixed-fps 72 --script tools/walk_test.gd
-godot --headless --xr-mode off --script tools/vr_preview.gd
+godot --headless --xr-mode off --fixed-fps 72 --script tools/vr_preview.gd
 if [[ -z "${GODOT_ANDROID_KEYSTORE_RELEASE_PATH:-}" ]]; then
     # Godot creates the development keystore on first editor startup.
     export GODOT_ANDROID_KEYSTORE_RELEASE_PATH="${XDG_DATA_HOME:-$HOME/.local/share}/godot/keystores/debug.keystore"
@@ -33,7 +33,7 @@ unzip -Z1 "$apk" >build/contents.txt
 for asset in lib/arm64-v8a/libopenxr_loader.so lib/arm64-v8a/libgodotopenxrvendors.so assets/art/estate.scn assets/twig.gdshader assets/vr/poses.json; do
     grep -Fxq "$asset" build/contents.txt
 done
-for resource in twig.png indigo.jpg myrtle.jpg runner.jpg light.png room_light.png LeftHand.glb RightHand.glb visual.glb Rill-04.glb Kestrel-07.glb; do
+for resource in trunk.glb kite.wav jackal.wav lock.wav shift.wav land.wav touch.wav twig.png indigo.jpg myrtle.jpg runner.jpg light.png room_light.png LeftHand.glb RightHand.glb visual.glb Rill-04.glb Kestrel-07.glb; do
     grep -Fq "assets/.godot/imported/$resource-" build/contents.txt
 done
 sha256sum "$apk"

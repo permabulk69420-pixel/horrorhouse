@@ -244,9 +244,11 @@ if __name__ == "__main__":
         ("kestrel", "Primary", ([13, -9, 9], [-1.17, -.16, -.98], [0.71, 0.76, 0.78, 0.80, 0.82])),
     ]:
         source, mesh = imports.get(name, ("visual.glb", None))
+        if name in ("kite", "jackal"):
+            mesh = "Slider" if marker == "Secondary" else "Display"
         geometry = GLB(BASE / "props" / name / source, mesh)
-        surface = Surface(geometry, "Grip_Primary" if mesh else marker)
-        wrist = (64, -9, 51) if mesh else None
+        surface = Surface(geometry, "Grip_Primary" if name in imports else marker)
+        wrist = (64, -9, 51) if name in imports else None
         records = []
         for side, avatar in avatars.items():
             print(name, marker, side, end=" ", flush=True)

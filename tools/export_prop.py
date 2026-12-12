@@ -1,4 +1,4 @@
-"""Export a furnished Blender prop and two author-provided hand markers for Godot.
+"""Export the Blender artwork, grip poses, game effects and collision proxies.
 
 Run blender -b --disable-autoexec <source> --python-exit-code 1 --python tools/export_prop.py -- <folder>
 """
@@ -32,25 +32,57 @@ for role, keywords in [
     out = dest / (role + Path(image.name).suffix.lower())
     out.write_bytes(image.packed_file.data)
 
-# Keep only one rigid mesh. Studio lighting, scene logic and helpers stay in Blender.
+# Keep the artist's movable layer separate. Both sets of vertices stay in
+# their original rest coordinates for the offline avatar fitting tool.
+motion = objects.get("Pump")
+moving = [ob for ob in pieces if motion and ob in motion.children_recursive]
+fixed = [ob for ob in pieces if ob not in moving]
+fx = objects.get("FX_Origin") or objects["FX_Tip"]
+boxes = [ob for ob in root.children_recursive if ob.type == "EMPTY" and ob.empty_display_type == "CUBE"
+         and ob.name.startswith(("Box_", "Proxy_"))]
+assert boxes and (not motion or moving)
+travel = motion["travel_game_units"] if motion else 0
+markers = [(primary, "Primary"), (secondary, "Secondary"), (fx, "FX")]
+placements = [(ob, label, ob.matrix_world.copy()) for ob, label in markers]
+# Proxy collections can be excluded from the Blender view layer. Copy their
+# transforms to fresh empties so the selection-only export always includes them.
+for i, box in enumerate(boxes):
+    empty = bpy.data.objects.new("Bound", None)
+    bpy.context.collection.objects.link(empty)
+    placements.append((empty, "Bounds%02d" % i, box.matrix_world.copy()))
 bpy.ops.object.select_all(action="DESELECT")
-for ob in pieces:
-    matrix = ob.matrix_world.copy()
-    ob.parent = None
-    ob.data = ob.data.copy()
-    ob.data.transform(matrix)
-    ob.matrix_world = Matrix.Identity(4)
-    ob.data.materials.clear()
-    ob.select_set(True)
-bpy.context.view_layer.objects.active = pieces[0]
-bpy.ops.object.join()
-model = bpy.context.active_object
-model.name = "Display"
-model.data.name = "Display"
-for obj, name in [(primary, "Primary"), (secondary, "Secondary")]:
-    placement = obj.matrix_world.copy()
+
+
+def layer(parts, name):
+    bpy.ops.object.select_all(action="DESELECT")
+    for ob in parts:
+        matrix = ob.matrix_world.copy()
+        ob.parent = None
+        ob.data = ob.data.copy()
+        ob.data.transform(matrix)
+        ob.matrix_world = Matrix.Identity(4)
+        ob.data.materials.clear()
+        ob.select_set(True)
+    bpy.context.view_layer.objects.active = parts[0]
+    if len(parts) > 1:
+        bpy.ops.object.join()
+    model = bpy.context.active_object
+    model.name = model.data.name = name
+    return model
+
+
+model = layer(fixed, "Display")
+if moving:
+    slider = layer(moving, "Slider")
+    slider.parent = model
+    end = bpy.data.objects.new("Travel", None)
+    bpy.context.collection.objects.link(end)
+    placements.append((end, "Travel", Matrix.Translation((0, -travel, 0))))
+model.select_set(True)
+for obj, name, placement in placements:
     obj.parent = model
     obj.name = name
+    obj.matrix_parent_inverse = Matrix.Identity(4)
     obj.matrix_world = placement
     obj.select_set(True)
 bpy.ops.export_scene.gltf(

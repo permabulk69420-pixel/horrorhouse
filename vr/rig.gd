@@ -1,17 +1,12 @@
 extends Node3D
-## Visual attachments in XROrigin space. The hands share one tracked pose
-## convention whether empty or carrying one of the models.
+## Input and avatar attachment in XROrigin space. Loose pickups remain
+## siblings of the player so walking and turning never move dropped items.
 
 const Hand := preload("hand.gd")
-const PROPS := [
-    preload("props/kite/visual.glb"),
-    preload("props/jackal/visual.glb"),
-    preload("props/rill/Rill-04.glb"),
-    preload("props/kestrel/Kestrel-07.glb"),
-]
-const COLORS := [preload("props/kite/color.jpg"), preload("props/jackal/color.png")]
-const NORMALS := [preload("props/kite/normal.png"), preload("props/jackal/normal.png")]
-const FINISH := [preload("props/kite/mr.png"), preload("props/jackal/mr.png")]
+const Pickup := preload("pickup.gd")
+const Ribbon := preload("ribbon.gd")
+const ACCESSORIES := [preload("props/rill/Rill-04.glb"), preload("props/kestrel/Kestrel-07.glb")]
+const REACH := 1.0
 const NAMES := ["kite", "jackal", "rill", "kestrel"]
 const EMPTY := -1
 const RILL := 2
@@ -30,7 +25,16 @@ var poses: Array[Dictionary] = []
 @onready var controllers: Array[XRController3D] = [$"../Left", $"../Right"]
 var hands: Array[Hand] = []
 var items: Array[Node3D] = []
-var contacts: Array[Transform3D] = []
+@onready var head: XRCamera3D = $"../Head"
+@onready var pickups: Array[Pickup] = [%Kite, %Jackal]
+var held: Array[Pickup] = [null, null]
+var hints: Array[Ribbon] = []
+var grip_down := [false, false]
+var pressed := [false, false]
+var lost := Vector2.ZERO
+var support := EMPTY
+var slide_origin := 0.
+var haptics := false
 var grip_to_forward: Array[Basis] = [Basis.IDENTITY, Basis.IDENTITY]
 var active := EMPTY
 var side := 1
@@ -39,10 +43,13 @@ var emitter: StandardMaterial3D
 
 func _ready() -> void:
     set_process(false)
+    set_physics_process(false)
     var xr := XRServer.find_interface("OpenXR")
     if xr and xr.is_initialized():
+        haptics = true
         prepare()
         set_process(true)
+        set_physics_process(true)
 
 func prepare() -> void:
     if not hands.is_empty():
@@ -54,28 +61,21 @@ func prepare() -> void:
         hand.setup(i)
         hand.visible = false
         hands.append(hand)
+        hints.append(Ribbon.new())
+        add_child(hints[i])
     var library: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://vr/poses.json"))
-    for i in PROPS.size():
+    for i in NAMES.size():
         var solutions := {}
         for marker in library[NAMES[i]]:
             var pair: Array = library[NAMES[i]][marker]
             solutions[marker] = [Fit.new(pair[0]), Fit.new(pair[1])]
         poses.append(solutions)
-        var item: Node3D = PROPS[i].instantiate()
+    for scene in ACCESSORIES:
+        var item: Node3D = scene.instantiate()
         item.visible = false
         add_child(item)
         items.append(item)
-        if item.has_node("Display"):
-            var mesh: MeshInstance3D = item.get_node("Display")
-            mesh.material_override = Hand.surface(COLORS[i], NORMALS[i], FINISH[i], false)
-            mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-            var primary: Transform3D = mesh.transform * mesh.get_node("Primary").transform
-            var secondary: Transform3D = mesh.transform * mesh.get_node("Secondary").transform
-            mesh.transform = primary.affine_inverse() * mesh.transform
-            contacts.append(primary.affine_inverse() * secondary)
-        else:
-            _prepare_glb(item)
-            contacts.append(Transform3D.IDENTITY)
+        _prepare_glb(item)
 
 func _prepare_glb(item: Node3D) -> void:
     # The supplied GLBs keep all their artwork and markers under one root.
@@ -119,14 +119,19 @@ func _pressed(button: StringName, index: int) -> void:
     if not controllers[index].get_has_tracking_data():
         return
     if button == &"ax_button":
-        cycle(index)
+        if held[index]:
+            held[index].animate_cycle()
+        elif support != index:
+            cycle(index)
     elif button == &"by_button" and index == 1 and active == RILL:
         _set_torch(not beam.visible)
 
 # The same button on the other controller transfers the displayed item.
 func cycle(index: int) -> void:
-    if active == EMPTY or index == side:
-        active = active + 1 if active + 1 < items.size() else EMPTY
+    if active == EMPTY:
+        active = RILL
+    elif index == side:
+        active = active + 1 if active + 1 < NAMES.size() else EMPTY
     side = index
     for item in items:
         item.visible = false
@@ -158,8 +163,8 @@ func update_visuals(delta: float, squeeze: Vector2, touch: Vector2) -> void:
     var primary := hands[side]
     var showing := active != EMPTY and primary.visible
     if active != EMPTY:
-        items[active].visible = showing
-        items[active].transform = primary.transform
+        items[active-RILL].visible = showing
+        items[active-RILL].transform = primary.transform
     for i in 2:
         var hand := hands[i]
         if not hand.visible:
@@ -168,17 +173,153 @@ func update_visuals(delta: float, squeeze: Vector2, touch: Vector2) -> void:
         var flex := clampf(touch[i],0.,1.)
         var free := Vector3(.08 + .92*flex, maxf(.12 + .48*flex,grip), .14 + .86*grip)
         var ease := 1.-exp(-delta*32.)
-        if showing and i == side:
+        if held[i]:
+            var item := held[i]
+            item.global_transform = hand.global_transform
+            var fit: Fit = poses[item.kind].Primary[i]
+            hand.pose(free, ease, fit.offset, fit.flex, 1.)
+        elif showing and i == side:
             var fit: Fit = poses[active].Primary[i]
             hand.pose(free, ease, fit.offset, fit.flex, 1.)
-        elif showing and poses[active].has("Secondary"):
-            # Follow the free controller until the avatar reaches the other marker.
-            # Never move the displayed prop to compensate for controller separation.
-            var target: Transform3D = primary.transform * contacts[active]
-            var distance := target.origin.distance_to(hand.position)
-            var weight := smoothstep(.25,.8,grip) * (1.-smoothstep(.058,.139,distance))
-            var fit: Fit = poses[active].Secondary[i]
-            var relative := hand.transform.affine_inverse() * target * fit.offset
-            hand.pose(free, ease, relative, fit.flex, weight)
+        elif support == i:
+            var item := held[1-i]
+            var fit: Fit = poses[item.kind].Secondary[i]
+            var target := hand.global_transform.affine_inverse() * item.contact.global_transform
+            hand.pose(free, ease, target * fit.offset, fit.flex, 1.)
         else:
             hand.pose(free, ease)
+
+func _buzz(i: int, strength: float, duration: float) -> void:
+    if haptics:
+        controllers[i].trigger_haptic_pulse(&"haptic", 0., strength, duration, 0.)
+
+func _candidate(hand: Hand) -> Pickup:
+    # Prefer pointing at the marker. Within palm reach direction is optional.
+    var best: Pickup
+    var score := INF
+    var start := hand.global_position
+    for item in pickups:
+        if item.owner_hand != EMPTY:
+            continue
+        var diff := item.global_position - start
+        var distance := diff.length()
+        if distance > REACH:
+            continue
+        var alignment := -hand.global_basis.z.dot(diff.normalized())
+        if distance > .20 and alignment < .38:
+            continue
+        # At a distance, favour the item nearest the pointing ray, even
+        # when its neighbour sits a little closer on the same surface.
+        var off_axis := sqrt(maxf(0., 2. - 2.*alignment))
+        var cost := distance*.22 + off_axis*minf(distance, .58)
+        if distance < .13:
+            cost = distance
+        if cost >= score:
+            continue
+        var space := get_world_3d().direct_space_state
+        var ray := PhysicsRayQueryParameters3D.create(start, item.global_position, Pickup.WORLD)
+        ray.hit_from_inside = true
+        if space.intersect_ray(ray):
+            continue
+        ray.from = head.global_position
+        ray.to = start
+        if space.intersect_ray(ray):
+            continue
+        score = cost
+        best = item
+    return best
+
+func _detach() -> void:
+    if support == EMPTY:
+        return
+    var item := held[1-support]
+    if item.cycle_time <= 0.:
+        item.slide(0.)
+    support = EMPTY
+
+func _move_support(i: int, fresh: bool) -> bool:
+    var item := held[1-i]
+    if not item or not item.slider or not hands[1-i].visible:
+        if support == i:
+            _detach()
+        return false
+    var hand := hands[i]
+    var diff := hand.global_position.distance_to(item.contact.global_position)
+    if support != i:
+        if diff > .16:
+            return false
+        if not fresh:
+            hints[i].connect_points(hand.global_position, item.contact.global_position)
+            return true
+        support = i
+        slide_origin = item.to_local(hand.global_position).z
+        _buzz(i, .28, .032)
+    if diff > .23 or not grip_down[i]:
+        _detach()
+    elif item.cycle_time > 0.:
+        slide_origin = item.to_local(hand.global_position).z
+    else:
+        var was_end := item.at_end
+        var dz := item.to_local(hand.global_position).z - slide_origin
+        item.slide(dz / item.travel.z)
+        if item.at_end != was_end:
+            _buzz(i, .38, .045)
+    return true
+
+func _physics_process(delta: float) -> void:
+    for item in pickups:
+        item.tick(delta)
+    var fresh := [false, false]
+    for i in 2:
+        _track_hand(i)
+        var hand := hands[i]
+        hints[i].hide()
+        var item := held[i]
+        if not hand.visible:
+            lost[i] += delta
+            pressed[i] = true
+            if support == i:
+                _detach()
+            if item:
+                item.display.hide()
+                if lost[i] > .45:
+                    _detach()
+                    item.drop(head.global_position, false)
+                    held[i] = null
+            continue
+        var squeeze := controllers[i].get_float(&"grip")
+        var trigger := controllers[i].get_float(&"trigger")
+        fresh[i] = not grip_down[i] and squeeze >= .56
+        grip_down[i] = fresh[i] or (grip_down[i] and squeeze > .24)
+        if item:
+            item.display.show()
+            if not grip_down[i]:
+                _detach()
+                item.drop(head.global_position, lost[i] == 0.)
+                held[i] = null
+            else:
+                item.follow(hand.global_transform, delta)
+                if not pressed[i] and trigger >= .64 and item.activate():
+                    _buzz(i, .66, .065)
+        pressed[i] = trigger >= .64 or (pressed[i] and trigger > .26)
+        lost[i] = 0.
+    # Resolve ownership before either hand can offer the same object again.
+    for i in 2:
+        var hand := hands[i]
+        if not hand.visible or held[i] or (side == i and active != EMPTY):
+            continue
+        if _move_support(i, fresh[i]) or (grip_down[i] and not fresh[i]):
+            continue
+        var selected := _candidate(hand)
+        if not selected:
+            continue
+        if fresh[i]:
+            held[i] = selected
+            selected.take(i, hand.global_transform)
+            _buzz(i, .36, .04)
+        else:
+            var path := selected.global_position - hand.global_position
+            if path.length() > .11:
+                var to_item := path.normalized()
+                hints[i].connect_points(hand.global_position + to_item*.055,
+                    selected.global_position - to_item*.034)

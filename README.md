@@ -14,19 +14,22 @@ These are development builds using the release runtime. Fresh CI machines genera
 
 ## Controller hands
 
-You start with empty hands. The torch and the performance overlay are both hidden.
+Walk a couple of steps forward from the gate. Kite and Jackal are on the travel trunk on the right side of the drive. Point an empty hand within a metre of either pickup and a gold line marks which one will snap to that hand. You can carry one in each hand or use the torch alongside one.
 
 | Control | Result |
 | --- | --- |
-| **A** on the right or **X** on the left | Cycle through Kite → Jackal → Rill torch → Kestrel machete → empty. Press the opposite side’s button to transfer the current prop. |
+| **Grip** | Hold to pick up the indicated object. Release to drop it with the motion of the hand. |
+| **Controller trigger** | Start one arcade shot per press. A flash, sound, haptic pulse and impact effect give feedback. Loose objects can move on contact. |
+| **Free grip** at Jackal’s second marker | The second controller drives the pump animation. Completing the animation enables the next shot. Release or move away to detach. |
+| **A** or **X** on the controller holding Jackal | Play the same animation one-handed. |
+| **A** or **X** on a free hand | Cycle through Rill torch → Kestrel machete → empty. Press the opposite free hand’s button to transfer the accessory. |
 | **B** | Switch the Rill beam on or off when the torch is selected in either hand. The beam starts on the first time the torch appears. |
 | **Y** or **F3** on desktop | Toggle the performance overlay. |
 | **Left stick click** or **F4** on desktop | While the overlay is open, toggle room culling for a comparison. Closing the overlay restores culling. |
-| Free controller grip | Blend into the second hand pose near Jackal’s other marker. Release or move away to detach. |
 
 The avatar uses the Touch controllers. As described in [Godot’s OpenXR action map guide](https://docs.godotengine.org/en/stable/tutorials/xr/xr_action_map.html), the orientation of the `grip` pose varies across devices. The hands combine the position of `grip` with the orientation of `aim` in the same tracking space. When the forward pose drops out, the last relative rotation follows the controller until tracking resumes. Optical hand tracking is off.
 
-The Rill light follows its model’s `Beam_Origin` with a 23° half-angle and a 15 m falloff limit. The light and model disappear together on tracking loss or when switching props. The remaining props are visual only.
+The Rill light follows its model’s `Beam_Origin` with a 23° half-angle and a 15 m falloff limit. The light and model disappear together on tracking loss or when switching props. Kestrel remains visual only. The two pickups use arcade effects with unlimited shots. There are no enemy or damage systems yet.
 
 ## Explore the estate
 
@@ -56,11 +59,15 @@ On a machine with a display, `godot --xr-mode off --audio-driver Dummy --script 
 
 ## Avatar assets and poses
 
-The hand models, animations and skin textures come from the [Skatepark Godot project](https://github.com/permabulk69420-pixel/Skatepark-godot/tree/c8823eba50a3092c5395ead235f7e8761640e623) on branch `ccr-c564a031-w67ts5`. The [skin provenance and CC0 notice](notices/hand_skin/) apply to the skin assets. The two Blender props were supplied separately. `tools/export_prop.py` exports their static geometry, maps and authored markers. The two Blender source files stay outside the project. The supplied Rill-04 and Kestrel-07 GLBs live in `vr/props` with their authored markers and extracted texture maps.
+The hand models, animations and skin textures come from the [Skatepark Godot project](https://github.com/permabulk69420-pixel/Skatepark-godot/tree/c8823eba50a3092c5395ead235f7e8761640e623) on branch `ccr-c564a031-w67ts5`. The [skin provenance and CC0 notice](notices/hand_skin/) apply to the skin assets. The two Blender props were supplied separately. `tools/export_prop.py` exports their geometry, movable layer, texture maps, collision boxes and authored markers. The two Blender source files stay outside the project. The supplied Rill-04 and Kestrel-07 GLBs live in `vr/props` with their authored markers and extracted texture maps.
 
 The offline solver deforms each hand against the imported mesh and saves separate left and right poses. A mirrored wrist target keeps the Rill and Kestrel poses from rolling underneath the models. To regenerate `vr/poses.json`, install NumPy and SciPy and run `OPENBLAS_NUM_THREADS=1 python3 tools/fit_avatar.py` from the project root. Godot blends the saved poses at runtime. The house bake also writes `vr/room_light.png`, which lights the avatar as it moves between rooms.
 
-Run `godot --headless --xr-mode off --script tools/vr_preview.gd` to check the avatar, control mappings and tracking loss with simulated XR trackers. Omit `--headless` on a machine with a display to capture the poses, beam and overlay under `/tmp/morrow-*.png`.
+The player uses collision layer 2, the static estate uses layer 1 and loose props use layer 4. The player can step over them. Tracked props stop colliding until released. A short tracking dropout preserves ownership for 0.45 seconds. A longer loss drops the object at its last tracked pose. The pickup controller uses Godot physics queries independently of the static visibility table.
+
+To regenerate the trunk from the project root, run `blender -b --factory-startup -P tools/trunk.py`. To regenerate the original sound effects, run `python3 tools/foley.py` with NumPy and SciPy installed.
+
+Run `godot --headless --xr-mode off --fixed-fps 72 --script tools/vr_preview.gd` to check grip selection, release physics, game effects, two-hand animation, the overlay and tracking loss with simulated XR trackers. Omit `--headless` on a machine with a display to capture the poses, beam and overlay under `/tmp/morrow-*.png`.
 
 ## Furniture in Blender
 

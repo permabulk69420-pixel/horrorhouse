@@ -1,0 +1,28 @@
+shader_type spatial;
+render_mode ambient_light_disabled, diffuse_lambert, specular_disabled, fog_disabled;
+
+uniform sampler2D leather : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D brass : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D timber : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
+varying vec3 p;
+
+void vertex(){
+    p = VERTEX;
+}
+
+void fragment(){
+    vec3 worn = texture(leather, UV).rgb * vec3(2.4, 2.15, 2.);
+    vec3 gold = vec3(.37,.22,.09) + texture(brass, UV).rgb * vec3(.66,.47,.32);
+    vec3 oak = texture(timber, UV).rgb * 1.55;
+    vec3 base = worn*COLOR.r + gold*COLOR.g + oak*COLOR.b;
+    vec3 n = mat3(INV_VIEW_MATRIX) * NORMAL;
+    vec3 eye = mat3(INV_VIEW_MATRIX) * VIEW;
+    vec3 key = normalize(vec3(-.58,.55,.74));
+    vec3 ambient = vec3(.07,.14,.26) * (.6 + .55*n.y);
+    vec3 warm = vec3(.32,.216,.109) * max(0.,dot(n,key));
+    float reflection = pow(max(dot(reflect(-eye, n),key),0.),18.);
+    float edge = pow(1. - clamp(dot(VIEW, NORMAL),0.,1.),3.);
+    vec3 sheen = (.11+COLOR.g)*(.52*reflection + .1*edge)*vec3(1.,.72,.33);
+    EMISSION = (base*(ambient+warm)+sheen)*smoothstep(-.12,.35,p.y);
+    ALBEDO = base;
+}
