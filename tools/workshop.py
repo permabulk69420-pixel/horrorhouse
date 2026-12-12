@@ -7,7 +7,7 @@ from pathlib import Path
 
 import bmesh
 import bpy
-from mathutils import Vector
+from mathutils import Matrix, Vector
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 lib = {}
@@ -44,7 +44,7 @@ def asset(name):
             ns = [game(mesh.corner_normals[i].vector) for i in tri.loops]
             k = max(range(3), key=lambda i: abs(game(tri.normal)[i]))
             uv = [(p[0 if k != 0 else 2], -p[1 if k != 1 else 2]) for p in points]
-            lib[name].append([ob["surface"], points, ns, uv, list(ob["color"])])
+            lib[name].append([ob["surface"], points, ns, uv, list(ob["color"]), False])
         eo.to_mesh_clear()
     print(name, len(lib[name]))
 
@@ -129,128 +129,6 @@ def curl(mat, t, points, r, n=12):
     sweep(mat, t, path + [(*p[-1], r)], n)
 
 
-leg = [
-    (0, 0.026),
-    (0.025, 0.035),
-    (0.05, 0.021),
-    (0.22, 0.027),
-    (0.27, 0.044),
-    (0.31, 0.026),
-    (0.34, 0.045),
-    (0.41, 0.04),
-]
-with asset("chair"):
-    for side in (-1, 1):
-        for z in (-0.21, 0.21):
-            post("oak", walnut, side * 0.21, 0, z, leg, 8)
-        curl(
-            "oak",
-            walnut,
-            [
-                (side * 0.21, 0.38, -0.21),
-                (side * 0.23, 0.65, -0.24),
-                (side * 0.215, 1.0, -0.3),
-                (side * 0.26, 1.09, -0.32),
-            ],
-            0.032,
-        )
-        ball("steel", gold, (side * 0.26, 1.09, -0.32), (0.04, 0.04, 0.04), 8)
-    block("oak", walnut, (0, 0.414, 0), (0.53, 0.085, 0.52))
-    block("hide", velvet, (0, 0.475, 0), (0.5, 0.09, 0.50), 0.044)
-    block("oak", walnut, (0, 0.84, -0.278), (0.41, 0.415, 0.055), 0.024, -0.075)
-    block("hide", velvet, (0, 0.84, -0.247), (0.36, 0.36, 0.06), 0.028, -0.075)
-    curl(
-        "oak",
-        walnut,
-        [
-            (-0.23, 1.0, -0.31),
-            (-0.15, 1.07, -0.31),
-            (0, 1.12, -0.31),
-            (0.15, 1.07, -0.31),
-            (0.23, 1.0, -0.31),
-        ],
-        0.041,
-    )
-    for i in range(-1, 2):
-        for j in range(-1, 2):
-            ball("steel", gold, (0.107 * i, 0.84 + 0.105 * j, -0.216 - 0.022 * j), (0.012, 0.012, 0.008), 8)
-
-
-def couch(n):
-    w = 0.62 * n
-    for s in (-1, 1):
-        for z in (-0.32, 0.32):
-            post("oak", walnut, s * w * 0.5, 0, z, [(0, 0.046), (0.06, 0.04), (0.11, 0.073), (0.17, 0.05)], 8)
-        block("hide", velvet, (s * (w * 0.5 + 0.1), 0.495, 0), (0.215, 0.51, 0.875), 0.099)
-        block("hide", velvet, (s * (w * 0.5 + 0.105), 0.733, -0.01), (0.293, 0.195, 0.94), 0.096)
-        ball("oak", walnut, (s * (w * 0.5 + 0.105), 0.715, 0.462), (0.098, 0.093, 0.022))
-        ball("steel", gold, (s * (w * 0.5 + 0.105), 0.715, 0.481), (0.04, 0.04, 0.012))
-    block("oak", walnut, (0, 0.17, 0), (w + 0.36, 0.104, 0.84))
-    block("hide", velvet, (0, 0.272, 0), (w + 0.38, 0.168, 0.875), 0.056)
-    block("hide", velvet, (0, 0.688, -0.356), (w + 0.38, 0.78, 0.234), 0.11, -0.142)
-    for i in range(n):
-        x = 0.62 * (i - (n - 1) / 2)
-        block("hide", velvet, (x, 0.401, 0.087), (0.618, 0.16, 0.73), 0.078)
-    for i in range(n * 4):
-        x = (i - (n * 4 - 1) / 2) * 0.154
-        for j in range(3):
-            y = 0.545 + j * 0.18 + (0.058 if i % 2 else 0)
-            z = -0.235 - (y - 0.68) * 0.18
-            ball("hide", (0.37, 0.08, 0.08), (x, y, z), (0.021, 0.021, 0.013), 8)
-        ball("steel", gold, (x, 0.29, 0.44), (0.012, 0.012, 0.008), 8)
-    curl(
-        "oak",
-        walnut,
-        [
-            (-w * 0.5 - 0.1, 0.935, -0.43),
-            (-w * 0.48, 1.054, -0.43),
-            (0, 1.124, -0.43),
-            (w * 0.48, 1.054, -0.43),
-            (w * 0.5 + 0.1, 0.935, -0.43),
-        ],
-        0.042,
-    )
-
-
-with asset("settee"):
-    couch(3)
-with asset("wingback"):
-    couch(1)
-with asset("lamp"):
-    post(
-        "steel",
-        gold,
-        0,
-        0,
-        0,
-        [
-            (0, 0.12),
-            (0.033, 0.125),
-            (0.05, 0.078),
-            (0.08, 0.06),
-            (0.13, 0.04),
-            (0.175, 0.087),
-            (0.22, 0.097),
-            (0.29, 0.054),
-            (0.34, 0.024),
-            (0.43, 0.018),
-        ],
-        16,
-    )
-    post("glow", (1, 0.705, 0.37), 0, 0, 0, [(0.375, 0.23), (0.395, 0.222), (0.585, 0.13), (0.635, 0.12)], 24)
-    for y, r in ((0.38, 0.23), (0.628, 0.121)):
-        post("steel", gold, 0, y, 0, [(0, r), (0.013, r)], 24)
-    for k in range(10):
-        a = k * pi / 5
-        sweep(
-            "steel",
-            gold,
-            [(cos(a) * 0.231, 0.38, sin(a) * 0.231, 0.003), (cos(a) * 0.12, 0.633, sin(a) * 0.12, 0.003)],
-            5,
-        )
-    ball("steel", gold, (0, 0.666, 0), (0.026, 0.04, 0.026))
-
-
 def vessel(mat, tint, profile, rx=1, rz=1, lift=0, segments=40):
     """Lathe a wall that folds over the lip. The final ring faces up inside."""
     bm = bmesh.new()
@@ -304,60 +182,6 @@ with asset("vase"):
     )
     for y, r in ((0.02, 0.081), (0.21, 0.135)):
         post("steel", gold, 0, y, 0, [(0, r), (0.009, r)], 32)
-with asset("bed"):
-    for s in (-1, 1):
-        for z in (-1.087, 1.087):
-            post(
-                "oak",
-                walnut,
-                s * 0.909,
-                0,
-                z,
-                [
-                    (0, 0.076),
-                    (0.06, 0.081),
-                    (0.12, 0.055),
-                    (0.28, 0.086),
-                    (0.78, 0.088),
-                    (0.85, 0.058),
-                    (0.9, 0.084),
-                    (0.95, 0.045),
-                    (1.1, 0.07),
-                    (1.18, 0.046),
-                    (2.09, 0.041),
-                    (2.16, 0.074),
-                    (2.22, 0.048),
-                    (2.3, 0.083),
-                    (2.36, 0.081),
-                ],
-                12,
-            )
-            ball("steel", gold, (s * 0.909, 2.445, z), (0.065, 0.114, 0.065))
-        block("oak", walnut, (s * 0.913, 2.32, 0), (0.096, 0.095, 2.24))
-        block("oak", walnut, (0, 2.32, s * 1.08), (1.86, 0.095, 0.095))
-    block("oak", walnut, (0, 0.345, 0), (1.9, 0.224, 2.2))
-    block("oak", walnut, (0, 0.96, -1.09), (1.82, 1.21, 0.12), 0.055)
-    block("hide", velvet, (0, 1.125, -1.024), (1.63, 0.724, 0.129), 0.062)
-    for j in (-1, 1):
-        block("cloth", linen, (j * 0.42, 0.727, -0.736), (0.817, 0.245, 0.526), 0.12, -0.135)
-    block("cloth", linen, (0, 0.52, 0), (1.801, 0.237, 2.115), 0.106)
-    block("cloth", (0.54, 0.375, 0.253), (0, 0.573, 0.323), (1.927, 0.236, 1.459), 0.116)
-    block("cloth", linen, (0, 0.704, -0.305), (1.876, 0.066, 0.256), 0.032)
-    block("oak", walnut, (0, 0.575, 1.085), (1.85, 0.586, 0.103))
-    for side in (-1, 1):
-        curl(
-            "oak",
-            walnut,
-            [
-                (0, 1.796, -1.09),
-                (0.27 * side, 1.733, -1.09),
-                (0.56 * side, 1.575, -1.09),
-                (0.91 * side, 1.536, -1.09),
-            ],
-            0.06,
-        )
-    ball("oak", walnut, (0, 1.57, -1.091), (0.45, 0.226, 0.067), 20)
-    ball("steel", gold, (0, 1.616, -1.018), (0.14, 0.116, 0.025))
 with asset("tub"):
     for side in (-1, 1):
         for z in (-0.231, 0.231):
@@ -444,109 +268,52 @@ with asset("horse"):
     curl("oak", walnut, [(-0.341, 0.55, 0), (-0.506, 0.51, 0), (-0.576, 0.233, 0), (-0.65, 0.204, 0)], 0.047)
     for i in range(6):
         ball("oak", walnut, (0.121 + 0.006 * i * i, 0.655 + 0.059 * i, 0), (0.084, 0.078, 0.077), 8)
-with asset("table"):
-    for s in (-1, 1):
-        for j in (-1, 1):
-            curl(
-                "oak",
-                walnut,
-                [
-                    (0, 0.305, 0),
-                    (s * 0.124, 0.126, j * 0.124),
-                    (s * 0.212, 0.095, j * 0.212),
-                    (s * 0.231, 0.038, j * 0.231),
-                ],
-                0.036,
-            )
-    post(
-        "oak",
-        walnut,
-        0,
-        0,
-        0,
-        [
-            (0.126, 0.048),
-            (0.227, 0.091),
-            (0.281, 0.073),
-            (0.319, 0.098),
-            (0.39, 0.045),
-            (0.461, 0.076),
-            (0.531, 0.087),
-            (0.582, 0.038),
-            (0.652, 0.082),
-            (0.696, 0.086),
-        ],
-        14,
-    )
-    post("oak", walnut, 0, 0, 0, [(0.65, 0.34), (0.678, 0.364), (0.709, 0.41), (0.736, 0.406)], 30)
-# Less formal rooms use a spindle double and a narrow iron bedstead.
-for name, width, timber in [("spindle", 1.74, True), ("ironbed", 1.14, False)]:
-    with asset(name):
-        finish_mat = "oak" if timber else "steel"
-        tint = walnut if timber else black
-        for x in (-width * 0.5, width * 0.5):
-            block(finish_mat, tint, (x, 0.324, 0), (0.052, 0.154, 2.016), 0.013)
-            for z in (-1.014, 1.014):
-                h = 1.37 if z < 0 else 0.819
-                post(
-                    finish_mat,
-                    tint,
-                    x,
-                    0,
-                    z,
-                    [
-                        (0, 0.043),
-                        (0.067, 0.053),
-                        (0.143, 0.038),
-                        (0.393, 0.042),
-                        (0.436, 0.049),
-                        (0.489, 0.032),
-                        (h - 0.132, 0.028),
-                        (h - 0.088, 0.044),
-                        (h, 0.037),
-                    ],
-                )
-                ball("steel", gold, (x, h + 0.033, z), (0.061, 0.061, 0.061))
-        for z in (-1.014, 1.014):
-            h = 1.31 if z < 0 else 0.776
-            arch = [
-                (width * (i / 12 - 0.5), h + (0.163 if z < 0 else 0.089) * sin(pi * i / 12), z, 0.037)
-                for i in range(13)
-            ]
-            sweep(finish_mat, tint, arch)
-            block(finish_mat, tint, (0, 0.464, z), (width, 0.083, 0.068), 0.018)
-            for i in range(1, 12):
-                x, y, _, _ = arch[i]
-                post(
-                    finish_mat,
-                    tint,
-                    x,
-                    0,
-                    z,
-                    [
-                        (0.46, 0.016),
-                        (0.59, 0.018),
-                        (0.6, 0.026),
-                        (0.65, 0.019),
-                        (y - 0.045, 0.015),
-                        (y, 0.021),
-                    ],
-                    10,
-                )
-        block("cloth", linen, (0, 0.439, 0), (width - 0.021, 0.232, 1.986), 0.091)
-        for s in [-1, 1] if timber else [0]:
-            ball("ivory", linen, (width * 0.248 * s, 0.633, -0.683), (0.392, 0.124, 0.249), 20)
-        block("cloth", velvet, (0, 0.549, 0.314), (width + 0.063, 0.152, 1.407), 0.074)
-        block("ivory", linen, (0, 0.631, -0.302), (width + 0.057, 0.051, 0.173), 0.022)
-        for s in (-1, 1):
-            for i in range(12):
-                block(
-                    "cloth",
-                    velvet,
-                    (s * (width / 2 + 0.016), 0.423 + 0.022 * cos(i * 3), -0.307 + i * 0.113),
-                    (0.064, 0.329, 0.137),
-                    0.032,
-                )
 
+
+def furniture():
+    """Evaluate the editable Blender collections in metres relative to their asset origins."""
+    path = Path("art_source/Morrow.blend").resolve()
+    with bpy.data.libraries.load(str(path), link=False, assets_only=True) as (source, loaded):
+        loaded.collections = source.collections
+    expected = {"bed", "spindle", "ironbed", "chair", "settee", "wingback", "table", "lamp"}
+    missing = expected.difference(c["prop"] for c in loaded.collections)
+    if missing:
+        raise ValueError(f"Missing furniture in {path}: {sorted(missing)}")
+    for collection in loaded.collections:
+        bpy.context.scene.collection.children.link(collection)
+    deps = bpy.context.evaluated_depsgraph_get()
+    for collection in loaded.collections:
+        name = collection["prop"]
+        assert name not in lib
+        lib[name] = []
+        base = Matrix.Rotation(-collection.get("yaw", 0), 4, "Z") @ Matrix.Translation(
+            -collection.instance_offset
+        )
+        for ob in collection.all_objects:
+            if ob.type not in {"MESH", "CURVE"} or ob.hide_render:
+                continue
+            eo = ob.evaluated_get(deps)
+            mesh = eo.to_mesh()
+            mesh.calc_loop_triangles()
+            transform = base @ eo.matrix_world
+            normal = transform.to_3x3().inverted().transposed()
+            points = [game(transform @ v.co) for v in mesh.vertices]
+            normals = [game((normal @ n.vector).normalized()) for n in mesh.corner_normals]
+            layer = mesh.uv_layers.active
+            uv = [(e.uv.x, 1.0 - e.uv.y) for e in layer.data] if layer else []
+            order = (0, 2, 1) if transform.is_negative else (0, 1, 2)
+            for tri in mesh.loop_triangles:
+                if tri.area < 1e-11:
+                    continue
+                mat = mesh.materials[tri.material_index]
+                ps = [points[tri.vertices[i]] for i in order]
+                ns = [normals[tri.loops[i]] for i in order]
+                coords = [uv[tri.loops[i]] for i in order] if uv else [(x + z, -y) for x, y, z in ps]
+                lib[name].append([mat["surface"], ps, ns, coords, list(mat["tint"]), bool(ob.get("detail"))])
+            eo.to_mesh_clear()
+        print(name, len(lib[name]), "distant", sum(not f[5] for f in lib[name]))
+
+
+furniture()
 Path("tools/cache").mkdir(exist_ok=True)
 Path("tools/cache/props.json").write_text(json.dumps(lib))

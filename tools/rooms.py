@@ -122,7 +122,7 @@ def light_table(x, y, z, lit=True, powered=False):
     prop("table", x, y, z)
     if lit:
         with local(casts=False):
-            model("lamp", x, y + 0.736, z, overrides=None if powered else {"glow": (0.051, 0.032, 0.019)})
+            model("lamp", x, y + 0.736, z, powered=powered)
         if powered:
             lamp((x, y + 1.179, z), 4.2, 3.85, (1, 0.446, 0.171), 0.175, 0.884, 0.42)
     else:
@@ -407,7 +407,7 @@ def parlour():
         prop("wingback", -10.299, 0, 8.256, 2.641, 1.071)
         prop("table", -9.659, 0, 6.049, 0, 1.145)
         volumes(-9.68, 0.851, 6.05)
-        light_table(-7.533, 0, 8.542)
+        light_table(-7.533, 0, 8.542, powered=True)
         light_table(-9.89, 0, 2.349)
         clock(-4.852, 10.417, -pi / 2)
         frame(-10.1, 2.183, 0.118, 2.107, 1.38, 2)
@@ -673,9 +673,7 @@ def blue_room():
         prop("bed", -11.764, 0, 6, pi / 2, 1.12)
         for s in (-1, 1):
             light_table(-12.646, 0, 6 + s * 1.893, s == 1, True)
-            with local(-11.77, 0, 6, pi / 2):
-                drape_bed(s)
-        lamp((-16.6, 3.45, 1.62), 8.27, 9.1, (0.226, 0.489, 1), 0.583, 0)
+        skylight((-15.72, 3.22, 1.58), (0.64, -0.57, 0.55), 14)
         frame(-13.371, 2.114, 6, 0.823, 0.933, 3, pi / 2)
         case(-10.453, 0.527, 3.147, 2.69, 0, "wardrobe")
         case(-5.017, 8.782, 2.734, 0.92, -pi / 2, "drawers")
@@ -686,23 +684,6 @@ def blue_room():
         light_table(-10.723, 0, 15.932)
         rug(-6.661, 0, 2.359, 2.094, 3.871)
         desk(-12.48, 10.76, pi / 2)
-
-
-def drape_bed(s):
-    for j in range(16):
-
-        def v(i, k):
-            f = i / 16
-            return (
-                s * (0.96 * 1.12 + 0.056 * sin(f * 20)),
-                2.62 - 0.235 * k,
-                -1.205 + f * (0.667 - 0.267 * sin(k * 0.322)),
-            )
-
-        for k in range(10):
-            pts = [v(j, k), v(j + 1, k), v(j + 1, k + 1), v(j, k + 1)]
-            for p in (pts, pts[::-1]):
-                face("cloth", p, (0.372, 0.082, 0.097))
 
 
 def bath():

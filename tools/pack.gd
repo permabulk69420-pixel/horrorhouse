@@ -88,7 +88,9 @@ func _initialize():
                 arrays[Mesh.ARRAY_NORMAL][j] = zone.basis.inverse()*arrays[Mesh.ARRAY_NORMAL][j]
         var lods := {}
         if header[4] > 0:
-            lods[.024] = buffer(TYPE_PACKED_INT32_ARRAY,header[4],1)
+            # Retain upholstery piping, trim and brass hardware in close views.
+            var error = .024 if header[1] == "bark" else .009
+            lods[error] = buffer(TYPE_PACKED_INT32_ARRAY,header[4],1)
         mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], lods)
         mesh.surface_set_material(mesh.get_surface_count()-1,material(header[1]))
     for key in meta.bodies:

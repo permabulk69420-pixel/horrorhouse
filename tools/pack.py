@@ -73,7 +73,9 @@ def write():
         for mat, faces in mats.items():
             verts = []
             indices = []
-            for points, norms, uv, tint, casts, density in faces:
+            details = g.near_only.get((z, mat))
+            distant = []
+            for index, (points, norms, uv, tint, casts, density) in enumerate(faces):
                 if casts:
                     tris.append(points[:3])
                     if len(points) == 4:
@@ -83,6 +85,8 @@ def write():
                 indices.extend([base, base + 2, base + 1])
                 if len(points) == 4:
                     indices.extend([base, base + 3, base + 2])
+                if details and index not in details:
+                    distant.extend(indices[-(6 if len(points) == 4 else 3) :])
                 use = False
                 if len(points) == 4 and density and mat not in ("glow", "glass", "pane", "twig"):
                     w, h = sample(points, norms)
@@ -97,7 +101,15 @@ def write():
                         samples.append((*add(p, mul(sub(center, p), 0.016)), *n))
                         references.append(count)
                     count += 1
-            surfaces.append([z, mat, np.array(verts, np.float32), np.array(indices, np.int32)])
+            surfaces.append(
+                [
+                    z,
+                    mat,
+                    np.array(verts, np.float32),
+                    np.array(indices, np.int32),
+                    np.array(distant, np.int32),
+                ]
+            )
     log("vertices", count, "shadow tris", len(tris), "lamps", len(g.lamps))
     data = np.concatenate([s[2] for s in surfaces])
     for s in surfaces:
@@ -153,9 +165,8 @@ def write():
 
         meta(dict(bodies=g.bodies, hinges=g.hinges, materials=g.materials, halos=g.halos))
         i = 0
-        for zone, mat, n, ids in surfaces:
+        for zone, mat, n, ids, lod in surfaces:
             v = data[i : i + n]
-            lod = np.empty(0, np.int32)
             if mat == "bark" and zone in g.sweeps:
                 handled, lod = distant_bark(g.sweeps[zone])
                 assert handled == len(g.zones[zone][mat])

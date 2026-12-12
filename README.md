@@ -38,16 +38,26 @@ godot --headless --xr-mode off --fixed-fps 72 --script tools/walk_test.gd
 
 On a machine with a display, `godot --xr-mode off --audio-driver Dummy --script tools/views.gd -- gate stair parlour` writes PNGs under /tmp. Omit the arguments after the script name to capture all views.
 
+## Furniture in Blender
+
+Open [Morrow.blend](art_source/Morrow.blend) in Blender 4.3. The scene selector switches between **Bedsteads** and **Parlour**. The studio lights and cameras are for inspecting the models. In the game the furniture picks up light and casts shadows in its own room.
+
+![Blender studio renders of the three beds, settee, chairs, table and lamp](docs/furniture.jpg)
+
+The eight asset collections are the editable source. Their collection offsets mark the placement origins and the custom `yaw` property records the rotation in the studio. The exporter reads the evaluated meshes and curves, UVs, split normals and the `surface` and `tint` material properties. The `detail` flag on small ornaments lets the exporter omit them from distant views.
+
+Save edits to the Blender file and run `bash tools/bake.sh` to rebuild the estate. The exported game uses the baked scene, so the Blender file stays out of the APK.
+
 ## Editing the house
 
 - `house.tscn` combines the estate, sky, audio and player. One unit equals one metre. The front faces +Z and the upper floor is 3.6 m above the vestibule.
 - `walk.gd` handles local-floor OpenXR tracking, head-relative movement and turn pivot correction. The controller input is the default OpenXR primary axis. The stairs have a smooth collision ramp.
 - `art/estate.scn` is generated. Instantiate it in another scene or edit the generators for permanent changes. Each room has batched meshes and solid collision. The `Door_*` pivots contain both leaf geometry and collision. Before adding interactive doors, account for the static shadows baked in their open positions.
-- `tools/workshop.py` models furniture and the rolled-rim bathtub in background Blender. `house.py`, `wings.py`, `rooms.py` and `details.py` lay out the architecture and furnishings. `craft.py` shapes the tableware, tap fittings, sconces and chandeliers. `test_geometry.py` checks the winding and closure of the vessel meshes during a bake. Run `python3 tools/plan.py` after baking to redraw the plan from the collision data.
+- `tools/workshop.py` imports the asset collections, then combines them with the vase, rocking horse and rolled-rim bathtub from the Blender script. `house.py`, `wings.py`, `rooms.py` and `details.py` lay out the architecture and furnishings. `craft.py` shapes the tableware, tap fittings, sconces and chandeliers. `test_geometry.py` checks the winding and closure of the vessel meshes during a bake. Run `python3 tools/plan.py` after baking to redraw the plan from the collision data.
 - `grounds.py` places the trees and paths. `woodland.py` creates the trunks, roots, branching crowns and understory from a seed at each tree location. Godot uses simpler triangles on the same baked vertices for distant oaks. `sprays.py` draws the four twig and leaf patterns that share one cutout texture. `weave.py` draws the hall runner and the bedroom and library rugs.
 - `tools/bake.cpp` uses Embree to trace moonlight, lamps and light coming through selected windows. Each light sends out rays to estimate a single diffuse bounce off nearby surfaces. This gives the banisters and doorway edges some light even when the fixture is out of sight. The bake checks for obstructions on both legs of the bounce. `pack.py` packs larger surfaces into a 4096² atlas and shades small props per vertex. `pack.gd` saves a compressed Godot scene. Rebuild with `bash tools/bake.sh` on Linux using Blender 4.3, Python 3.12, NumPy, Pillow, g++ with OpenMP and Embree 4 development files. For a quicker iteration use `QUALITY=2 DENSITY=18 bash tools/bake.sh`. Rerun with the defaults before committing both `art/estate.scn` and `art/light.png`. Their lightmap coordinates must match.
 - `tools/textures.py` optionally fetches CC0 scans from [Poly Haven](https://polyhaven.com/textures) and combines diffuse, normal and AO detail offline. The source asset IDs are listed in the script. `ornament.py` generates the wallpaper, rug, signage, clock face and cloud noise. `icon.py` draws the launcher icon. `sound.py` synthesizes looping wind, wood, clock and ember sounds. These optional scripts also use SciPy, Liberation Serif, curl and FFmpeg. The four paintings in `art/portraits.png` are original AI-generated artwork. Engine and plugin notices are in `notices/`.
 
 ## Performance checks
 
-The build requests 72 Hz when advertised and medium fixed foveation, with 2× MSAA and the OpenGL Compatibility renderer. SpaceWarp is off. The busiest sampled desktop view drew 1,614,604 triangles in 457 draw calls at 1152 × 720. Godot counts the primitives submitted for each frame. The meshes here all use triangles, so a primitive counts as one rendered triangle. These figures are for a single desktop view. On Quest, check frame time and compositor drops with OVR Metrics Tool. A native 72 Hz frame has about 13.9 ms.
+The build requests 72 Hz when advertised and medium fixed foveation, with 2× MSAA and the OpenGL Compatibility renderer. SpaceWarp is off. The busiest sampled desktop view drew 1,761,364 triangles in 472 draw calls looking in from the gate at 1152 × 720. Godot counts the primitives submitted for each frame. The meshes here all use triangles, so a primitive counts as one rendered triangle. These figures are for a single desktop view. On Quest, check frame time and compositor drops with OVR Metrics Tool. A native 72 Hz frame has about 13.9 ms.

@@ -10,6 +10,7 @@ library = {}
 zones = defaultdict(lambda: defaultdict(list))
 bodies = defaultdict(list)
 sweeps = defaultdict(dict)
+near_only = defaultdict(set)
 lamps = []
 halos = []
 hinges = {}
@@ -268,9 +269,14 @@ def rug(x, y, z, w, d, tint=white):
     plane(mat, (x, y + 0.012, z), (w, 0, 0), (0, 0, -d), tint, uv)
 
 
-def model(name, x, y, z, yaw=0, scale=1, overrides=None):
+def model(name, x, y, z, yaw=0, scale=1, overrides=None, *, powered=True):
     with local(x, y, z, yaw):
-        for m, p, n, uv, t in library[name]:
+        for m, p, n, uv, t, detail in library[name]:
+            if not powered and m == "glow":
+                # Stained glass in a cold lamp only reflects the room light.
+                m = "ivory"
+            if detail:
+                near_only[zone, m].add(len(zones[zone][m]))
             if overrides:
                 t = overrides.get(m, t)
             face(m, [mul(v, scale) for v in p], t, uv, n, 0)
