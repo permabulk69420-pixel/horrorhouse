@@ -34,7 +34,10 @@ jobs:
           unzip -jq templates.tpz 'templates/android*' -d "$dest"
       - name: Configure Android SDK
         run: |
-          sdkmanager 'platforms;android-36' 'build-tools;36.1.0' 'platform-tools'
+          # Ubuntu 24.04 runners provide these SDK components outside PATH.
+          test -f "$ANDROID_HOME/platforms/android-36/android.jar"
+          test -x "$ANDROID_HOME/platform-tools/adb"
+          test -x "$ANDROID_HOME/build-tools/36.1.0/apksigner"
           mkdir -p "$HOME/.config/godot"
           cat > "$HOME/.config/godot/editor_settings-4.7.tres" <<SETTINGS
           [gd_resource type="EditorSettings" format=3]
