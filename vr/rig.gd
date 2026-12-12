@@ -97,11 +97,11 @@ func _prepare_glb(item: Node3D) -> void:
     if socket:
         beam = SpotLight3D.new()
         beam.name = "Torch"
-        beam.spot_range = 9.5
-        beam.spot_angle = 26.
+        beam.spot_range = 15.
+        beam.spot_angle = 23.
         beam.spot_angle_attenuation = 1.85
-        beam.spot_attenuation = 1.22
-        beam.light_energy = 7.5
+        beam.spot_attenuation = 1.04
+        beam.light_energy = 8.6
         beam.light_color = Color("e0ecff")
         beam.light_specular = 0.
         beam.shadow_enabled = true

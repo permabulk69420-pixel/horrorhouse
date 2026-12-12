@@ -12,6 +12,9 @@ func run():
     camera.fov = 68
     var views = {
         "gate":[Vector3(0,1.04,28.6),Vector3(0,3.974,7)],
+        "ironwork":[Vector3(6.45,1.04,28.7),Vector3(9.3,1.02,31.51)],
+        "steps":[Vector3(.81,1.04,15.49),Vector3(0,-.17,13.19)],
+        "treads":[Vector3(.62,1.55,4.51),Vector3(0,.78,1.25)],
         "oak":[Vector3(-4.28,1.05,21.766),Vector3(-10.49,4.31,16.142)],
         "root":[Vector3(7.369,.84,18.151),Vector3(10.26,.959,18.584)],
         "stair":[Vector3(.53,1.62,7.52),Vector3(0,2.81,-1.3)],

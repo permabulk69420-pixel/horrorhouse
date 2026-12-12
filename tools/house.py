@@ -375,13 +375,14 @@ def newel(x, y, z):
     )
 
 
-def rails(a, b):
+def rails(a, b, posts=True):
     dist = length(sub(a, b))
     n = ceil(dist / 0.164)
     for j in range(n + 1):
         x, y, z = add(a, mul(sub(b, a), j / n))
         if j == 0 or j == n:
-            newel(x, y, z)
+            if posts:
+                newel(x, y, z)
         else:
             turned(
                 "oak",
@@ -407,6 +408,79 @@ def rails(a, b):
         collision(mul(add(add(a, b), Y), 0.5), (abs(a[0] - b[0]) + 0.109, 1, abs(a[2] - b[2]) + 0.109))
 
 
+def step_profile(y, rear, front, thickness, lip, bevel, pile=0):
+    """Top, rounded nose and return of one tread in the YZ plane."""
+    points = [(y + pile, rear + pile)]
+    radius = bevel + pile
+    for cy, angles in ((y - bevel, (0, pi/4, pi/2)), (y - thickness + bevel, (pi/2, 3*pi/4, pi))):
+        for angle in angles:
+            points.append((cy + radius * cos(angle), front + lip - bevel + radius * sin(angle)))
+    points.append((y - thickness - pile, front + pile))
+    return points
+
+
+def strip(mat, left, right, path, tint, repeat=None):
+    # Each pair of adjoining faces uses exactly the same edge. Keep the
+    # runner's weave continuous as it folds around each nose and down the rise.
+    for j, ((y, z), (ny, nz)) in enumerate(zip(path, path[1:])):
+        uv = None
+        if repeat:
+            a, b = repeat[j:j+2]
+            uv = ((1, a), (0, a), (0, b), (1, b))
+        face(mat, [(right, y, z), (left, y, z), (left, ny, nz), (right, ny, nz)], tint, uv)
+
+
+def step_cap(mat, half, path, tint, inset=0):
+    # Only the edge strips of a carpeted tread are exposed. There is no
+    # second face hiding just underneath the centre of the runner.
+    if inset:
+        for left, right in ((-half, -inset), (inset, half)):
+            strip(mat, left, right, path, tint)
+    else:
+        strip(mat, -half, half, path, tint)
+    rear = path[0][1]
+    bottom = path[-1][0]
+    end = path + [(bottom, rear)]
+    strip(mat, -half, half, [end[-2], end[-1], end[0]], tint)
+    for side in (-half, half):
+        edge = [(side, y, z) for y, z in end]
+        if side < 0:
+            edge.reverse()
+        # Fan from the middle keeps the collinear underside edges intact.
+        centre = (side, (path[0][0] + bottom) / 2, (rear + path[-1][1]) / 2)
+        for a, b in zip(edge, edge[1:] + edge[:1]):
+            face(mat, [centre, a, b], tint)
+
+
+def carpet_step(i, rise, step, count):
+    y, front, rear = (i + 1) * rise, 3.3 - i * step, 3.3 - (i + 1) * step
+    core = step_profile(y, rear, front, 0.042, 0.055, 0.010)
+    step_cap("oak", 1.60, core, (1.04, 0.942, 0.787), 1.02)
+    # One continuous envelope meets the following step with no protruding
+    # horizontal planes. The stringers enclose the outer sides.
+    core.append((i * rise, front))
+    for left, right in ((-1.60, -1.02), (1.02, 1.60)):
+        strip("oak", left, right, core[-2:], wood)
+    box("oak", 0, y - (rise + .042)/2, (rear + front)/2, 3.14, rise - .042, step, wood, skip="ft")
+    pile = .009
+    rug_path = step_profile(y, rear, front, .042, .055, .010, pile)
+    rug_path.append((i * rise + (pile if i else 0), front + pile))
+    if i == count - 1:
+        strip("rug", -1.02, 1.02, [core[0], rug_path[0]], white)
+    distance = [0.]
+    for a, b in zip(rug_path, rug_path[1:]):
+        distance.append(distance[-1] + math.dist(a, b))
+    strip("rug", -1.02, 1.02, rug_path, white, [(i+1-d/distance[-1])/8 for d in distance])
+    for edge in (-1.02, 1.02):
+        for j in range(len(core)-1):
+            side = [(edge, *core[j]), (edge, *core[j+1]), (edge, *rug_path[j+1]), (edge, *rug_path[j])]
+            face("rug", side if edge < 0 else side[::-1], (0.48, 0.39, 0.32), density=0)
+    bar = i * rise + .046
+    rod("steel", (-1.09, bar, front + .026), (1.09, bar, front + .026), .018, brass)
+    for x in (-1.064, 1.064):
+        rod("steel", (x, bar, front), (x, bar, front + .022), .024, brass, caps="end")
+
+
 def stair():
     with local(name="Stair"):
         run = 8.1
@@ -414,25 +488,7 @@ def stair():
         rise = H / n
         step = run / n
         for i in range(n):
-            z = 3.3 - step * (i + 0.5)
-            y = (i + 1) * rise
-            join(0, y - rise / 2, z, 3.14, rise, step)
-            join(0, y - 0.021, z + 0.023, 3.205, 0.042, step + 0.065, (1.04, 0.942, 0.787))
-            box("rug", 0, y - 0.079, z + 0.5 * step + 0.008, 2.04, rise + 0.003, 0.024)
-            plane(
-                "rug",
-                (0, y + 0.008, z + 0.025),
-                (2.04, 0, 0),
-                (0, 0, -step - 0.072),
-                uv=((0, (i + 1) / 8), (1, (i + 1) / 8), (1, i / 8), (0, i / 8)),
-            )
-            rod(
-                "steel",
-                (-1.09, y - rise + 0.046, z + step / 2 + 0.057),
-                (1.09, y - rise + 0.046, z + step / 2 + 0.057),
-                0.018,
-                brass,
-            )
+            carpet_step(i, rise, step, n)
         pitch = atan2(H, run)
         collision((0, H / 2 - 0.028, -0.75), (3.18, 0.2, math.hypot(H, run)), pitch)
         beam("panel", (0, -0.142, 3.3), (0, H - 0.142, -4.8), 3.18, 0.216)
@@ -443,27 +499,31 @@ def stair():
             collision((x, H / 2 + 0.514, -0.75), (0.113, 1.14, math.hypot(H, run)), pitch)
             x = s * 2.1
             rails((x, H, 5.4), (x, H, -4.8))
-            rails((x, H, -4.8), (s * 1.65, H, -4.8))
+            rails((x, H, -4.8), (s * 1.55, H, -4.8), posts=False)
             join(x, H - 0.12, 0.30, 0.12, 0.31, 10.28)
             join(x, H - 0.248, 0.30, 0.164, 0.046, 10.28)
             for z in (5.4, -4.8):
                 box("oak", x, 1.778, z, 0.27, 3.557, 0.27, wood, True)
                 for a in (0.126, 3.231, 3.381):
                     join(x, a, z, 0.309, 0.164, 0.309)
-        rails((-2.0, H, 5.4), (2.0, H, 5.4))
+        rails((-2.1, H, 5.4), (2.1, H, 5.4), posts=False)
         for z in (-4.8, 5.4):
-            join(0, H - 0.137, z, 4.3, 0.278, 0.131)
+            join(0, H - 0.155, z, 4.3, 0.278, 0.131)
         rug(0, 0, 6.12, 3.2, 4.99)
         rug(0, H, -6.91, 5.32, 2.86)
         rug(0, 0, -6.91, 5.32, 2.86)
 
 
-def front_steps(x, z, sign, depth, width):
+def front_steps(x, z, sign, width):
     with local(x, 0, z, pi if sign == -1 else 0):
         for j in range(4):
             y = -j * 0.15
-            box("brick", 0, (y - 0.671) / 2, 0.16 + j * 0.32, width, y + 0.671, 0.32)
-            box("ivory", 0, y - 0.027, 0.179 + j * 0.32, width + 0.06, 0.054, 0.38, (0.67, 0.665, 0.625))
+            # Brick stops at the underside of the slab. The top slab begins
+            # flush with the porch, without laying stone over the porch floor.
+            bottom = y - .054
+            box("brick", 0, (bottom - .671)/2, .16 + j*.32, width, bottom + .671, .32, skip="btu")
+            path = step_profile(y, j*.32, (j+1)*.32, .054, .049, .011)
+            step_cap("ivory", width/2 + .03, path, (.67, .665, .625))
         collision((0, -0.314, 0.64), (width, 0.155, 1.416), atan2(0.6, 1.28))
 
 
@@ -471,9 +531,9 @@ def porch():
     with local(name="Porch"):
         box("paint", 0.5, -0.137, 10.75, 10, 0.274, 3.5, wood, True)
         box("brick", 0.5, -0.417, 10.75, 9.95, 0.431, 3.46)
-        front_steps(0, 12.5, 1, 0, 3.89)
+        front_steps(0, 12.5, 1, 3.89)
         box("paint", 0, -0.189, -13.66, 4.72, 0.378, 2.12, wood, True)
-        front_steps(0, -14.72, -1, 0, 3.4)
+        front_steps(0, -14.72, -1, 3.4)
         for x in (-4.22, -2, 2, 5.24):
             collision((x, 1.5, 12.24), (0.275, 3.0, 0.275))
             trim(x, 0.43, 12.24, 0.277, 0.861, 0.277)

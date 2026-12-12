@@ -205,6 +205,7 @@ def write(probes_only=False):
                 "porcelain",
                 "hide",
                 "steel",
+                "iron",
                 "oak",
                 "ivory",
                 "paint",

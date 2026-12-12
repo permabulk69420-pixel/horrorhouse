@@ -7,6 +7,8 @@ from collections import Counter
 import geo as g
 from craft import china_plate, goblet, washstand
 from rooms import kitchen
+from grounds import gate_arch
+from house import front_steps, stair
 
 
 def watertight(test, faces):
@@ -25,6 +27,31 @@ def watertight(test, faces):
     # Every edge also appears in the opposite direction, including the inside of a lip.
     for (a, b), n in edges.items():
         test.assertEqual(n, edges[b, a], (a, b))
+
+
+class Approach(unittest.TestCase):
+    def test_rail(self):
+        with g.local(name="GateTest"):
+            gate_arch([(-.3, 1.92), (0, 2.03), (.3, 1.97)])
+            watertight(self, [f[0] for f in g.zones[g.zone]["iron"]])
+
+    def test_porch(self):
+        with g.local(name="StepsTest"):
+            front_steps(0, 0, 1, 3.89)
+            mats = g.zones[g.zone]
+            watertight(self, [f[0] for f in mats["ivory"]])
+            for points, normals, *_ in mats["brick"]:
+                self.assertLess(normals[0][1], .5, "brick face competes with the stone slab")
+            self.assertGreaterEqual(min(p[2] for f in mats["ivory"] for p in f[0]), 0.)
+
+    def test_stair(self):
+        stair()
+        seen = set()
+        for surfaces in g.zones["Stair"].values():
+            for points, *_ in surfaces:
+                key = tuple(sorted(tuple(round(v, 6) for v in p) for p in points))
+                self.assertNotIn(key, seen, "duplicate staircase face")
+                seen.add(key)
 
 
 class Vessels(unittest.TestCase):

@@ -7,7 +7,6 @@ from geo import (
     R,
     Y,
     add,
-    beam,
     box,
     collision,
     face,
@@ -123,23 +122,46 @@ def carriage(x, z):
             lamp((0, 2.661, 0), 7.5, 5.68, (1, 0.473, 0.173), 0.232, 1.6)
 
 
-def fence(width, detail=False):
+def pier(x):
+    box("brick", x, 1.013, 0, .494, 2.026, .484, (.718, .701, .716), density=.46)
+    box("ivory", x, 2.084, 0, .601, .122, .586, sand)
+
+
+def fence(width, detail=False, start_post=True, end_post=False):
     count = round(width / 3.9)
     step = width / count
     for j in range(count):
-        x = -width * 0.5 + j * step
-        box("brick", x + 0.5 * step, 0.387, 0, step, 0.774, 0.334, (0.61, 0.641, 0.682), density=0.46)
-        box("ivory", x + 0.5 * step, 0.798, 0, step, 0.096, 0.399, sand, density=0.41)
-        box("brick", x, 1.013, 0, 0.494, 2.026, 0.484, (0.718, 0.701, 0.716), density=0.46)
-        box("ivory", x, 2.084, 0, 0.601, 0.122, 0.586, sand)
-        for y in (0.967, 1.676):
-            box("steel", x + 0.5 * step, y, 0, step, 0.062, 0.074, iron)
+        x = -width * .5 + j * step
+        if j or start_post:
+            pier(x)
+        # End inside the piers instead of overlapping the perpendicular bay.
+        mid = x + .5 * step
+        span = step - .44
+        box("brick", mid, .387, 0, span, .774, .334, (.61, .641, .682), density=.46)
+        box("ivory", mid, .798, 0, span, .096, .399, sand, density=.41)
+        for y in (.967, 1.676):
+            box("iron", mid, y, 0, span, .078, .088, iron, skip="lr")
         for i in range(19):
-            k = x + 0.29 + i * (step - 0.58) / 18
-            box("steel", k, 1.351, 0, 0.026, 1.084, 0.028, iron, skip="tu")
+            k = x + .32 + i * (step - .64) / 18
+            top = 1.843 if detail else 1.893
+            box("iron", k, (.82 + top)/2, 0, .042, top - .82, .042, iron, skip="u")
             if detail:
-                rod("steel", (k, 1.829, 0), (k, 2.011, 0), 0.051, iron, 0.003, sides=4, caps=False)
-    collision((0, 0.924, 0), (width, 1.848, 0.353))
+                turned("iron", k, 1.826, 0, [(0, .036), (.031, .052), (.158, .015), (.176, .010)], iron, 8)
+    if end_post:
+        pier(width * .5)
+    collision((0, .924, 0), (width, 1.848, .353))
+
+
+def gate_arch(points):
+    # Shared cross-sections keep the curved rail sides flush at each bend.
+    def section(x, y):
+        return [(x, y + dy, dz) for dy, dz in ((-.043, .036), (.043, .036), (.043, -.036), (-.043, -.036))]
+    rings = [section(*p) for p in points]
+    for a, b in zip(rings, rings[1:]):
+        for i in range(4):
+            face("iron", (a[i-1], b[i-1], b[i], a[i]), iron, density=0)
+    face("iron", rings[0], iron)
+    face("iron", rings[-1][::-1], iron)
 
 
 def gate():
@@ -159,22 +181,16 @@ def gate():
             with local(yaw=pi):
                 lantern(0, 2.131, 0.609)
         with local(s * 0.802, 0, 31.564):
+            arch = []
             for k in range(11):
                 x = (k - 5) * 0.146
                 h = 2.131 + 0.57 * math.cos((x + s * 0.802) * 0.95)
-                box("steel", x, h * 0.5, 0, 0.034, h, 0.039, iron)
-                rod("steel", (x, h, 0), (x, h + 0.235, 0), 0.057, iron, 0.002, 4)
-                if k < 10:
-                    beam(
-                        "steel",
-                        (x, h - 0.12, 0),
-                        (x + 0.146, 2.011 + 0.57 * math.cos((x + 0.146 + s * 0.802) * 0.95), 0),
-                        0.048,
-                        0.083,
-                        iron,
-                    )
-            for y in (0.23, 0.814, 1.72):
-                box("steel", 0, y, 0, 1.586, 0.071, 0.057, iron)
+                box("iron", x, h * .5, 0, .044, h, .046, iron, skip="u")
+                turned("iron", x, h - .016, 0, [(0, .037), (.039, .058), (.218, .014), (.24, .009)], iron, 8)
+                arch.append((x, h - .12))
+            gate_arch(arch)
+            for y in (.23, .814, 1.72):
+                box("iron", 0, y, 0, 1.586, .071, .062, iron)
             collision((0, 1.199, 0), (1.658, 2.392, 0.146))
     with local(z=31.38, yaw=pi):
         picture("sign", 0, 1.298, 0, 2.197, 0.549)
@@ -196,9 +212,9 @@ def grounds():
             fence(24, True)
         for s in (-1, 1):
             with local(26 * s, 0, 2.75, pi / 2, name="Boundary" + str(s)):
-                fence(57.5)
+                fence(57.5, start_post=False)
         with local(0, 0, -26, name="Beyond"):
-            fence(52)
+            fence(52, end_post=True)
         for i, (x, z, h) in enumerate(
             [
                 (-15.79, 20.95, 15.37),

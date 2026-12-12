@@ -44,6 +44,13 @@ func press(i: int, button := &"ax_button"):
     trackers[i].set_input(button, false)
     rig._process(1.)
 
+func check_wrist(side: int):
+    # The wrist belongs on the outer side of the controller, towards the
+    # viewer. A hand rolled under the prop can still have perfect contacts.
+    var wrist: Vector3 = rig.hands[side].model.position
+    var outward := wrist.x if side else -wrist.x
+    check(outward > .04 and absf(wrist.y) < .04 and wrist.z > .02, "Unexpected avatar wrist roll")
+
 func run():
     for label in [&"left_hand", &"right_hand"]:
         var t := XRControllerTracker.new()
@@ -95,11 +102,13 @@ func run():
         trackers[1-i].set_input(&"grip",0.)
     press(0)
     check(rig.beam.is_visible_in_tree(), "Torch available on the left")
+    check_wrist(0)
     track(0,low)
     track(1,level)
     press(1)
     check(rig.active == rig.RILL and rig.side == 1 and rig.beam.is_visible_in_tree(), "Torch transfer")
-    await picture("rill",origin,Vector3(-.27,.126,-.17),34)
+    check_wrist(1)
+    await picture("rill",origin+Vector3(0,0,-.033),Vector3(-.215,.223,.368),25)
 
     # View along the darker upper hallway with identical camera placement.
     player.position = Vector3(3.23,3.6,-6.92)
@@ -132,9 +141,11 @@ func run():
     track(1,level)
     press(1)
     check(rig.items[3].visible and not rig.beam.is_visible_in_tree(), "Last selection hides beam")
-    await picture("kestrel",origin+Vector3(0,.0,-.135),Vector3(-.47,.145,.111),43)
+    check_wrist(1)
+    await picture("kestrel",origin+Vector3(0,0,-.117),Vector3(-.34,.23,.31),37)
     press(0)
     check(rig.side == 0 and rig.active == 3, "Left transfer")
+    check_wrist(0)
     press(0)
     check(rig.active == rig.EMPTY, "Cycle back to empty")
     for tracker in trackers:

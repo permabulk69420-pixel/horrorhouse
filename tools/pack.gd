@@ -46,6 +46,7 @@ func material(key):
         return m
     m.shader = load("res://finish.gdshader")
     var tex = "ivory" if key in ["glass","glow"] else key
+    if key == "iron": tex = "steel"
     if key in ["gilt","porcelain","crystal"]: tex = "ivory" if key != "gilt" else "steel"
     m.set_shader_parameter("surface",load("res://art/"+tex+(".png" if key=="portraits" else ".jpg")))
     m.set_shader_parameter("irradiance",load("res://art/light.png"))

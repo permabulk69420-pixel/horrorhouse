@@ -156,7 +156,7 @@ class Avatar(GLB):
         return (verts - self.offset) @ self.basis.T * 1000
 
 
-def solve(avatar, surface, seed, starts, mirrored=None):
+def solve(avatar, surface, seed, starts, mirrored=None, wrist=None):
     offset, rotation, flex = seed
     side = avatar.side
     shift = np.array(offset) * [side, 1, 1]
@@ -172,13 +172,22 @@ def solve(avatar, surface, seed, starts, mirrored=None):
         mid = v[avatar.faces].mean(axis=1)
         return surface.sample(np.vstack((v, mid)))
 
+    rest_wrist = -avatar.basis @ avatar.offset * 1000
+
     def residual(a):
         dist = distance(a)
+        # Surface contact alone leaves the hand free to roll around a long
+        # prop. Give the avatar wrist a soft, mirrored first-person target.
+        alignment = []
+        if wrist is not None:
+            joint = transform(a).apply(rest_wrist) + a[:3]
+            alignment = (joint - np.array(wrist) * [side, 1, 1]) * .65
         # Avoid intersections while retaining believable contact at the pads.
         contact = np.array([np.partition(dist[g], 3)[:4].mean() for g in avatar.groups])
         return np.concatenate(
             (
                 np.minimum(dist - 0.45, 0),
+                alignment,
                 0.68 * np.maximum(contact - 1.45, 0),
                 (a[:3] - shift) * 0.28,
                 a[3:6] * 13,
@@ -231,12 +240,13 @@ if __name__ == "__main__":
         ("jackal", "Primary", ([6, 9, -6], [-0.60, 0.28, 0], [0.68, 0.33, 0.679, 0.713, 0.739])),
         ("jackal", "Secondary", ([0, -6, 0], [-np.pi / 2, 0, -np.pi / 2], [0.62, 0.64, 0.657, 0.673, 0.699])),
         ("kite", "Primary", ([2, -5, 2], [-0.10, 0, 0], [0.712, 0.696, 0.772, 0.783, 0.792])),
-        ("rill", "Primary", ([0, -3, 6], [-1.40, 0, -1.87], [0.71, 0.79, 0.81, 0.83, 0.84])),
-        ("kestrel", "Primary", ([0, -3, 3], [-1.40, 0, -1.87], [0.71, 0.76, 0.78, 0.80, 0.82])),
+        ("rill", "Primary", ([13, -9, 11], [-1.17, -.16, -.93], [0.71, 0.79, 0.81, 0.83, 0.84])),
+        ("kestrel", "Primary", ([13, -9, 9], [-1.17, -.16, -.98], [0.71, 0.76, 0.78, 0.80, 0.82])),
     ]:
         source, mesh = imports.get(name, ("visual.glb", None))
         geometry = GLB(BASE / "props" / name / source, mesh)
         surface = Surface(geometry, "Grip_Primary" if mesh else marker)
+        wrist = (64, -9, 51) if mesh else None
         records = []
         for side, avatar in avatars.items():
             print(name, marker, side, end=" ", flush=True)
@@ -250,11 +260,14 @@ if __name__ == "__main__":
                         [4, -4, 4, -0.16, -0.17, -0.13, -0.10, -0.11],
                         [6, -8, -7, -0.12, -0.23, -0.099, -0.14, -0.17],
                     ],
+                    wrist=wrist,
                 )
             )
         if max(entry[0] for entry in records) > 2.0:
             bad = int(records[1][0] > records[0][0])
             other = records[1 - bad][1]
-            records[bad] = solve(list(avatars.values())[bad], surface, seed, [], other)
+            retry = solve(list(avatars.values())[bad], surface, seed, [], other, wrist)
+            if retry[0] < records[bad][0]:
+                records[bad] = retry
         library.setdefault(name, {})[marker] = [pose for _, pose in records]
     (BASE / "poses.json").write_text(json.dumps(library, indent=2) + "\n")
