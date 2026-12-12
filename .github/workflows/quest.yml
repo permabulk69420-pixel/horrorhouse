@@ -17,6 +17,31 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+          cache: gradle
+          cache-dependency-path: |
+            .github/workflows/quest.yml
+            tools/vendors.sh
+            tools/quest.sh
+            export_presets.cfg
+      - name: Add a Maven Central mirror for shared runners
+        run: |
+          mkdir -p "$HOME/.gradle/init.d"
+          cat > "$HOME/.gradle/init.d/central-mirror.gradle" <<'GRADLE'
+          // Godot generates the Gradle project during export. Add the mirror before
+          // its own repositories, keeping the normal Maven Central fallback.
+          beforeSettings { settings ->
+              settings.pluginManagement.repositories {
+                  google()
+                  maven { url = 'https://maven-central.storage-download.googleapis.com/maven2/' }
+              }
+          }
+          allprojects {
+              repositories {
+                  google()
+                  maven { url = 'https://maven-central.storage-download.googleapis.com/maven2/' }
+              }
+          }
+          GRADLE
       - name: Install Godot 4.7.2 and Android templates
         run: |
           set -euo pipefail
