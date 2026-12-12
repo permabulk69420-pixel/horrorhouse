@@ -13,6 +13,7 @@
 
 [ext_resource type="Script" path="res://vr/rig.gd" id="9"]
 [ext_resource type="Script" path="res://vr/performance.gd" id="10"]
+[ext_resource type="Script" path="res://visibility.gd" id="11"]
 
 [sub_resource type="CapsuleShape3D" id="Capsule"]
 radius = 0.22
@@ -57,7 +58,7 @@ current = true
 
 [node name="Performance" type="MeshInstance3D" parent="Walker/Origin/Head"]
 visible = false
-position = Vector3(-0.34, 0.335, -1.2)
+position = Vector3(-0.39, 0.335, -1.2)
 script = ExtResource("10")
 
 [node name="Left" type="XRController3D" parent="Walker/Origin"]
@@ -94,3 +95,7 @@ stream = ExtResource("8")
 volume_db = -14.0
 unit_size = 1.1
 max_distance = 6.0
+
+[node name="Visibility" type="Node" parent="."]
+unique_name_in_owner = true
+script = ExtResource("11")

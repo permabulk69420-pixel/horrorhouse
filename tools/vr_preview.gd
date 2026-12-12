@@ -68,6 +68,12 @@ func run():
     cam.near = .012
     panel = cam.get_node("Performance")
     check(not panel.visible and not panel.is_processing(), "Overlay hidden at launch")
+    var culling = house.get_node("Visibility")
+    check(culling.enabled and not culling.batches.is_empty(), "Missing visibility bake")
+    check(culling.cell(Vector3(0, 10, 0)) == culling.ALL, "Outside the grid must show everything")
+    var lower: int = culling.cell(Vector3(.02, 1.6, 5.))
+    check(culling.cell(Vector3(-.02, 1.6, 5.), lower) == lower, "Head motion buffer")
+    check(culling.cell(Vector3(.02, 5.2, 5.), lower) != lower, "Upper floor visibility")
     for i in 2:
         check(rig.hands[i].joints.size() == 16, "Expected all finger tracks")
         track(i, Transform3D(Basis(Vector3.BACK, (-1 if i else 1)*.92), Vector3(.26*i-.13, 1.50, -.39)))
@@ -130,8 +136,18 @@ func run():
     if render:
         check(panel.values.size() == 4 and panel.values[2] != "0" and panel.values[3] != "0", "Viewport counters")
         print("Panel ", panel.values)
+    press(0, &"primary_click")
+    culling._process(0.)
+    check(not culling.enabled and culling.eye_cell == culling.ALL, "Compare without room culling")
+    for mesh in culling.batches:
+        check(mesh.visible and mesh.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_ON,
+            "Comparison must restore every static draw group")
     press(0,&"by_button")
     check(not panel.visible and not panel.is_processing(), "Y hides overlay")
+    culling._process(0.)
+    check(culling.enabled and culling.eye_cell >= 0, "Closing the overlay restores culling")
+    check(culling.batches.any(func(mesh): return not mesh.visible), "No batches hidden from gallery")
+    check(house.get_node("Estate/Stair/Geometry").visible, "Stair opening must remain visible")
     trackers[1].invalidate_pose(&"grip")
     rig._process(1.)
     check(not rig.hands[1].visible and not rig.beam.is_visible_in_tree(), "Tracking loss hides torch")

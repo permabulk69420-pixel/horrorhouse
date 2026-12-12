@@ -61,20 +61,35 @@ func material(key):
 func _initialize():
     estate.name = "Estate"
     meta = read_meta()
+    var vis := FileAccess.open("res://tools/cache/visibility.bin", FileAccess.READ)
+    var layout: Dictionary = JSON.parse_string(vis.get_buffer(vis.get_32()).get_string_from_utf8())
+    var groups: Array = layout.groups
+    layout.erase("groups")
+    estate.set_meta("visibility_grid", layout)
+    estate.set_meta("visibility_rows", vis.get_buffer(vis.get_length() - vis.get_position()))
+    var group_meshes := {}
+    var surface_id := 0
     while file.get_position() < file.get_length():
         var header = read_meta()
-        var room = header[0]
+        var room: String = header[0]
         var n := int(header[2])
         if not rooms.has(room):
             var section = child(estate,Node3D.new(),room)
             if meta.hinges.has(room):
                 section.position = vec(meta.hinges[room][0])
                 section.rotation.y = meta.hinges[room][1]
-            var geometry = child(section, MeshInstance3D.new(), "Geometry")
-            geometry.mesh = ArrayMesh.new()
             rooms[room] = section
         var zone = rooms[room]
-        var mesh: ArrayMesh = zone.get_node("Geometry").mesh
+        var group := int(groups[surface_id])
+        surface_id += 1
+        var key := room + "_" + str(group)
+        if not group_meshes.has(key):
+            var label := "Geometry" if not zone.has_node("Geometry") else "Geometry_" + str(group)
+            var geometry = child(zone, MeshInstance3D.new(), label)
+            geometry.mesh = ArrayMesh.new()
+            geometry.set_meta("visibility_group", group)
+            group_meshes[key] = geometry.mesh
+        var mesh: ArrayMesh = group_meshes[key]
         var arrays = []
         arrays.resize(Mesh.ARRAY_MAX)
         arrays[Mesh.ARRAY_VERTEX] = buffer(TYPE_PACKED_VECTOR3_ARRAY,n,3)
@@ -90,10 +105,11 @@ func _initialize():
         var lods := {}
         if header[4] > 0:
             # Retain upholstery piping, trim and brass hardware in close views.
-            var error = .024 if header[1] == "bark" else .009
+            var error = .020 if header[1] == "bark" else .014
             lods[error] = buffer(TYPE_PACKED_INT32_ARRAY,header[4],1)
         mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], lods)
         mesh.surface_set_material(mesh.get_surface_count()-1,material(header[1]))
+    assert(surface_id == groups.size())
     for key in meta.bodies:
         var zone = rooms[key]
         var body = child(zone,StaticBody3D.new(),"Solid")

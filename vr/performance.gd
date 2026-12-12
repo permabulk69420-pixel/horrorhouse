@@ -2,8 +2,9 @@ extends MeshInstance3D
 ## A single stereo-safe panel, redrawn twice a second only while visible.
 ## The timestamp interval measures delivered app frames, not GPU duration.
 
-const SIZE := Vector2i(896, 150)
+const SIZE := Vector2i(1056, 150)
 const PERIOD_USEC := 500000
+@onready var culling = %Visibility
 var display: SubViewport
 var canvas: Control
 var start_usec: int
@@ -19,10 +20,24 @@ func _ready() -> void:
 func _button_pressed(button: StringName) -> void:
     if button == &"by_button":
         toggle()
+    elif visible and button == &"primary_click":
+        _compare()
+
+func _compare() -> void:
+    culling.enabled = not culling.enabled
+    # Start a fresh interval so the next sample measures one mode only.
+    start_usec = Time.get_ticks_usec()
+    start_frames = Engine.get_frames_drawn()
+    values = ["–", "–", "–", "–"]
+    canvas.queue_redraw()
+    display.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 func _unhandled_key_input(event: InputEvent) -> void:
     if event is InputEventKey and event.keycode == KEY_F3 and event.pressed and not event.echo:
         toggle()
+        get_viewport().set_input_as_handled()
+    elif visible and event is InputEventKey and event.keycode == KEY_F4 and event.pressed and not event.echo:
+        _compare()
         get_viewport().set_input_as_handled()
 
 func _build_panel() -> void:
@@ -53,6 +68,7 @@ func _build_panel() -> void:
 
 func toggle() -> void:
     if visible:
+        culling.enabled = true
         hide()
         set_process(false)
         display.render_target_update_mode = SubViewport.UPDATE_DISABLED
@@ -98,13 +114,14 @@ func _draw_readout() -> void:
     plate.set_border_width_all(2)
     plate.set_corner_radius_all(16)
     canvas.draw_style_box(plate, Rect2(Vector2.ZERO, Vector2(SIZE)))
-    var labels := ["FPS", "MS / FRAME", "TRIANGLES", "DRAW CALLS"]
-    var bounds := [0, 174, 392, 674, SIZE.x]
+    var labels := ["FPS", "MS / FRAME", "TRIANGLES", "DRAW CALLS", "CULLING"]
+    var bounds := [0, 174, 392, 674, 896, SIZE.x]
     var font := ThemeDB.fallback_font
-    for i in 4:
+    for i in labels.size():
         var x: int = bounds[i]
         var w: int = bounds[i + 1] - x
         if i:
             canvas.draw_line(Vector2(x,30), Vector2(x,120), Color("47443b"), 2.)
         canvas.draw_string(font, Vector2(x,49),labels[i],HORIZONTAL_ALIGNMENT_CENTER,w,26,Color("dfbd80"))
-        canvas.draw_string(font, Vector2(x,112),values[i],HORIZONTAL_ALIGNMENT_CENTER,w,46,Color("f9f6e9"))
+        var value: String = values[i] if i < 4 else ("ON" if culling.enabled else "OFF")
+        canvas.draw_string(font, Vector2(x,112),value,HORIZONTAL_ALIGNMENT_CENTER,w,46,Color("f9f6e9"))

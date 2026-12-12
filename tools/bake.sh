@@ -7,6 +7,8 @@ blender --background --factory-startup --python-exit-code 1 --python tools/works
 python3 tools/test_geometry.py
 g++ -std=c++17 -O3 -ffast-math -fopenmp -fPIC -shared tools/bake.cpp -lembree4 -o tools/cache/bake.so
 python3 tools/make.py
+g++ -std=c++17 -O3 -fopenmp -fPIC -shared tools/visibility.cpp -o tools/cache/visibility.so
+python3 tools/visibility.py
 godot --headless --xr-mode off --import
 godot --headless --xr-mode off --script tools/pack.gd
 godot --headless --xr-mode off --fixed-fps 72 --script tools/walk_test.gd

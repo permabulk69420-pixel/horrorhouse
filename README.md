@@ -21,6 +21,7 @@ You start with empty hands. The torch and the performance overlay are both hidde
 | **A** on the right or **X** on the left | Cycle through Kite → Jackal → Rill torch → Kestrel machete → empty. Press the opposite side’s button to transfer the current prop. |
 | **B** | Switch the Rill beam on or off when the torch is selected in either hand. The beam starts on the first time the torch appears. |
 | **Y** or **F3** on desktop | Toggle the performance overlay. |
+| **Left stick click** or **F4** on desktop | While the overlay is open, toggle room culling for a comparison. Closing the overlay restores culling. |
 | Free controller grip | Blend into the second hand pose near Jackal’s other marker. Release or move away to detach. |
 
 The avatar uses the Touch controllers. As described in [Godot’s OpenXR action map guide](https://docs.godotengine.org/en/stable/tutorials/xr/xr_action_map.html), the orientation of the `grip` pose varies across devices. The hands combine the position of `grip` with the orientation of `aim` in the same tracking space. When the forward pose drops out, the last relative rotation follows the controller until tracking resumes. Optical hand tracking is off.
@@ -81,8 +82,35 @@ Save edits to the Blender file and run `bash tools/bake.sh` to rebuild the estat
 - `tools/bake.cpp` uses Embree to trace moonlight, lamps and light coming through selected windows. Each light sends out rays to estimate a single diffuse bounce off nearby surfaces. This gives the banisters and doorway edges some light even when the fixture is out of sight. The bake checks for obstructions on both legs of the bounce. `pack.py` packs larger surfaces into a 4096² atlas and shades small props per vertex. `pack.gd` saves a compressed Godot scene. Rebuild with `bash tools/bake.sh` on Linux using Blender 4.3, Python 3.12, NumPy, Pillow, g++ with OpenMP and Embree 4 development files. For a quicker iteration use `QUALITY=2 DENSITY=18 bash tools/bake.sh`. Rerun with the defaults before committing both `art/estate.scn` and `art/light.png`. Their lightmap coordinates must match.
 - `tools/textures.py` optionally fetches CC0 scans from [Poly Haven](https://polyhaven.com/textures) and combines diffuse, normal and AO detail offline. The source asset IDs are listed in the script. `ornament.py` generates the wallpaper, rug, signage, clock face and cloud noise. `icon.py` draws the launcher icon. `sound.py` synthesizes looping wind, wood, clock and ember sounds. These optional scripts also use SciPy, Liberation Serif, curl and FFmpeg. The four paintings in `art/portraits.png` are original AI-generated artwork. Engine and plugin notices are in `notices/`.
 
+## Room and floor visibility
+
+The whole estate stays loaded. Solid wall and floor sections hide groups of meshes, including furniture on other floors. The bake leaves windows, doorways, arches and the stairwell open to sightlines. It accounts for the full swing of each door. If a group might be visible, the renderer keeps it. Collision and sound stay active.
+
+`bash tools/bake.sh` runs `tools/visibility.py` and `tools/visibility.cpp` to calculate visibility from the structural collision spans. Then `tools/pack.gd` batches surfaces with similar sightlines and embeds the table in `art/estate.scn`. Rebake after editing the layout or moving static objects.
+
+`visibility.gd` looks up the tracked camera position in 0.75 m cells across seven height bands. Both eyes use the same result. Each cell extends 21 cm past its boundaries to allow for stereo, head motion and a 7.5 cm buffer against rapid switching. The torch gets its own lookup so hidden objects can still cast shadows around a corner. Outside the grid, the game restores all groups.
+
 ## Performance checks
 
 The overlay updates twice a second. FPS and milliseconds per frame come from the number of frames Godot draws over elapsed wall time. These are application frame intervals. They include time spent waiting for presentation. Triangles and draw calls come from Godot’s visible and shadow counters for the latest main viewport frame, excluding the 2D text viewport. The renderer determines which passes it reports. When hidden, the panel stops sampling and redrawing.
 
-The build requests 72 Hz when advertised and medium fixed foveation, with 2× MSAA and the OpenGL Compatibility renderer. SpaceWarp is off. In the earlier estate benchmark with the controller hands hidden, the busiest sampled desktop view drew 1,761,364 triangles in 472 draw calls looking in from the gate at 1152 × 720. Godot counts the primitives submitted for each frame. The meshes here all use triangles, so a primitive counts as one rendered triangle. These figures are for a single desktop view. On Quest, check frame time and compositor drops with OVR Metrics Tool. A native 72 Hz frame has about 13.9 ms.
+The build requests 72 Hz when advertised and medium fixed foveation, with 2× MSAA and the OpenGL Compatibility renderer. SpaceWarp is off. On Quest, check frame time and compositor drops with OVR Metrics Tool. A native 72 Hz frame has about 13.9 ms.
+
+Across eight single-camera desktop views at 1152 × 720 with hands hidden, v0.9 submitted 25.5% fewer triangles and 31.1% fewer draw calls in total. Godot counts submitted primitives, and all the meshes here use triangles. The comparison includes changes to batching and detail thresholds. To isolate the visibility table on Quest, stand still with the overlay open and click the left stick.
+
+| View | v0.8 triangles | v0.9 triangles | v0.8 calls | v0.9 calls |
+| --- | ---: | ---: | ---: | ---: |
+| Gate | 1,775,236 | 1,506,611 | 473 | 358 |
+| Stairs | 1,422,532 | 1,079,271 | 409 | 262 |
+| Gallery | 1,255,486 | 957,934 | 281 | 214 |
+| Upstairs passage | 1,352,497 | 589,021 | 342 | 178 |
+| Parlour | 579,492 | 485,170 | 105 | 87 |
+| Kitchen | 740,522 | 640,192 | 170 | 123 |
+| Blue bedroom | 579,492 | 502,717 | 105 | 78 |
+| Study | 398,144 | 276,587 | 87 | 58 |
+
+Reproduce the desktop views on each revision with the same Godot version and renderer.
+
+```sh
+godot --xr-mode off --audio-driver Dummy --resolution 1152x720 --fixed-fps 72 --script tools/views.gd -- gate stair gallery passage parlour blue study kitchen
+```

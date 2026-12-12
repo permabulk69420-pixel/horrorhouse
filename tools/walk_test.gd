@@ -103,7 +103,7 @@ func test():
         print("OK tracked offset and turn pivot")
     var count := 0
     for item in scene.get_node("Estate").find_children("*","MeshInstance3D"):
-        if item.name != "Geometry":continue
+        if not item.name.begins_with("Geometry"):continue
         for i in item.mesh.get_surface_count():
             var mat = item.mesh.surface_get_material(i)
             if mat.resource_name in ["pane","twig"]:
