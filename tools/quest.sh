@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Build a sideloadable ARM64 APK. Use a consistent development key if supplied.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+: "${ANDROID_HOME:?Set ANDROID_HOME to the Android SDK}"
+: "${JAVA_HOME:?Set JAVA_HOME to a JDK 17 installation}"
+test -d addons/godotopenxrvendors || bash tools/vendors.sh
+mkdir -p build
+touch build/.gdignore
+godot --headless --xr-mode off --import
+godot --headless --xr-mode off --fixed-fps 72 --script tools/walk_test.gd
+if [[ -z "${GODOT_ANDROID_KEYSTORE_RELEASE_PATH:-}" ]]; then
+    # Godot creates the development keystore on first editor startup.
+    export GODOT_ANDROID_KEYSTORE_RELEASE_PATH="${XDG_DATA_HOME:-$HOME/.local/share}/godot/keystores/debug.keystore"
+    export GODOT_ANDROID_KEYSTORE_RELEASE_USER=androiddebugkey
+    export GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=android
+fi
+test -f "$GODOT_ANDROID_KEYSTORE_RELEASE_PATH"
+apk=build/MorrowHouse.apk
+godot --headless --xr-mode off --install-android-build-template --export-release Quest "$apk"
+sdk="$ANDROID_HOME/build-tools/36.1.0"
+"$sdk/apksigner" verify --verbose "$apk"
+"$sdk/aapt" dump xmltree "$apk" AndroidManifest.xml > build/manifest.txt
+for tag in android.hardware.vr.headtracking com.oculus.intent.category.VR com.oculus.supportedDevices quest3; do
+    grep -qF "$tag" build/manifest.txt
+done
+if grep -Fq 'EYE_TRACKING' build/manifest.txt; then
+    echo 'Unexpected eye-tracking permission' >&2
+    exit 1
+fi
+unzip -Z1 "$apk" >build/contents.txt
+for asset in lib/arm64-v8a/libopenxr_loader.so lib/arm64-v8a/libgodotopenxrvendors.so assets/art/estate.scn; do
+    grep -Fxq "$asset" build/contents.txt
+done
+sha256sum "$apk"

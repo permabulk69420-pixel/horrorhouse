@@ -1,0 +1,111 @@
+extends SceneTree
+
+const INPUT = "res://tools/cache/estate.bin"
+var estate := Node3D.new()
+var file := FileAccess.open(INPUT, FileAccess.READ)
+var meta: Dictionary
+var surfaces := {}
+var rooms := {}
+
+func read_meta():
+    return JSON.parse_string(file.get_buffer(file.get_32()).get_string_from_utf8())
+
+func vec(v: Array) -> Vector3:
+    return Vector3(v[0],v[1],v[2])
+
+func child(parent, node, label):
+    node.name = label
+    parent.add_child(node)
+    node.owner = estate
+    return node
+
+func buffer(kind: int, count: int, stride: int):
+    # Packed arrays have an eight-byte variant header followed by the raw data.
+    var bytes := PackedByteArray()
+    bytes.resize(8)
+    bytes.encode_u32(0, kind)
+    bytes.encode_u32(4, count)
+    bytes.append_array(file.get_buffer(count * stride * 4))
+    return bytes_to_var(bytes)
+
+func material(key):
+    if surfaces.has(key):
+        return surfaces[key]
+    var info = meta.materials[key]
+    var m := ShaderMaterial.new()
+    m.resource_name = key
+    if key=="pane":
+        m.shader = load("res://glass.gdshader")
+        m.set_shader_parameter("dust",load("res://art/cloud.jpg"))
+        surfaces[key] = m
+        return m
+    m.shader = load("res://finish.gdshader")
+    var tex = "ivory" if key in ["glass","glow"] else key
+    m.set_shader_parameter("surface",load("res://art/"+tex+(".png" if key=="portraits" else ".jpg")))
+    m.set_shader_parameter("irradiance",load("res://art/light.png"))
+    m.set_shader_parameter("gain",vec(info[1]))
+    m.set_shader_parameter("polish",info[2])
+    m.set_shader_parameter("mode",1 if key=="glow" else (2 if key=="glass" else 0))
+    surfaces[key] = m
+    return m
+
+func _initialize():
+    estate.name = "Estate"
+    meta = read_meta()
+    while file.get_position() < file.get_length():
+        var header = read_meta()
+        var room = header[0]
+        var n := int(header[2])
+        if not rooms.has(room):
+            var section = child(estate,Node3D.new(),room)
+            if meta.hinges.has(room):
+                section.position = vec(meta.hinges[room][0])
+                section.rotation.y = meta.hinges[room][1]
+            var geometry = child(section, MeshInstance3D.new(), "Geometry")
+            geometry.mesh = ArrayMesh.new()
+            rooms[room] = section
+        var zone = rooms[room]
+        var mesh: ArrayMesh = zone.get_node("Geometry").mesh
+        var arrays = []
+        arrays.resize(Mesh.ARRAY_MAX)
+        arrays[Mesh.ARRAY_VERTEX] = buffer(TYPE_PACKED_VECTOR3_ARRAY,n,3)
+        arrays[Mesh.ARRAY_NORMAL] = buffer(TYPE_PACKED_VECTOR3_ARRAY,n,3)
+        arrays[Mesh.ARRAY_TEX_UV] = buffer(TYPE_PACKED_VECTOR2_ARRAY,n,2)
+        arrays[Mesh.ARRAY_TEX_UV2] = buffer(TYPE_PACKED_VECTOR2_ARRAY,n,2)
+        arrays[Mesh.ARRAY_COLOR] = buffer(TYPE_PACKED_COLOR_ARRAY,n,4)
+        arrays[Mesh.ARRAY_INDEX] = buffer(TYPE_PACKED_INT32_ARRAY,header[3],1)
+        if meta.hinges.has(room):
+            arrays[Mesh.ARRAY_VERTEX] = zone.transform.affine_inverse() * arrays[Mesh.ARRAY_VERTEX]
+            for j in n:
+                arrays[Mesh.ARRAY_NORMAL][j] = zone.basis.inverse()*arrays[Mesh.ARRAY_NORMAL][j]
+        mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+        mesh.surface_set_material(mesh.get_surface_count()-1,material(header[1]))
+    for key in meta.bodies:
+        var zone = rooms[key]
+        var body = child(zone,StaticBody3D.new(),"Solid")
+        for shape in meta.bodies[key]:
+            var box = child(body, CollisionShape3D.new(),"Box"+str(body.get_child_count()))
+            box.shape = BoxShape3D.new()
+            box.shape.size = vec(shape[1])
+            box.transform = zone.transform.affine_inverse() * Transform3D(Basis.from_euler(Vector3(shape[3],shape[2],0.0)),vec(shape[0]))
+    var halos = child(estate,MeshInstance3D.new(),"Halos")
+    var st = SurfaceTool.new()
+    st.begin(Mesh.PRIMITIVE_TRIANGLES)
+    st.set_custom_format(0,SurfaceTool.CUSTOM_R_FLOAT)
+    for halo in meta.halos:
+        var color = halo[2]
+        for uv in [Vector2.ZERO,Vector2.RIGHT,Vector2.ONE,Vector2.ZERO,Vector2.ONE,Vector2.DOWN]:
+            st.set_uv(uv)
+            st.set_color(Color(color[0],color[1],color[2]))
+            st.set_custom(0,Color(halo[1]*2.,0.,0.))
+            st.add_vertex(vec(halo[0]))
+    halos.mesh = st.commit()
+    halos.material_override = ShaderMaterial.new()
+    halos.material_override.shader = load("res://glow.gdshader")
+    halos.extra_cull_margin = 2.
+    var scene := PackedScene.new()
+    assert(scene.pack(estate)==OK)
+    var err = ResourceSaver.save(scene,"res://art/estate.scn",ResourceSaver.FLAG_COMPRESS)
+    print("Estate saved: ",error_string(err))
+    estate.free()
+    quit(err)

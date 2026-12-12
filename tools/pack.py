@@ -1,0 +1,128 @@
+"""Bake lighting, pack lightmap charts, then write Godot mesh buffers."""
+
+import ctypes
+import json
+import os
+import struct
+import time
+from math import ceil
+
+import geo as g
+import numpy as np
+from geo import add, length, mul, sub
+from PIL import Image
+
+SIZE = 4096
+DENSITY = int(os.getenv("DENSITY", 39))
+quality = int(os.getenv("QUALITY", 12))
+start = time.time()
+
+
+def log(*s):
+    print(round(time.time() - start, 2), *s, flush=True)
+
+
+def sample(pts, norms):
+    p, q, _, r = pts
+    u, v = sub(q, p), sub(r, p)
+    w, h = length(u), length(v)
+    return w, h
+
+
+def write():
+    charts = []
+    tris = []
+    surfaces = []
+    samples = []
+    references = []
+    count = 0
+    for z, mats in g.zones.items():
+        for mat, faces in mats.items():
+            verts = []
+            indices = []
+            for points, norms, uv, tint, casts, density in faces:
+                if casts:
+                    tris.append(points[:3])
+                    if len(points) == 4:
+                        tris.append((points[0], points[2], points[3]))
+                base = len(verts)
+                # Godot uses clockwise front faces
+                indices.extend([base, base + 2, base + 1])
+                if len(points) == 4:
+                    indices.extend([base, base + 3, base + 2])
+                use = False
+                if len(points) == 4 and density and mat not in ("glow", "glass"):
+                    w, h = sample(points, norms)
+                    if w * h > 0.128 and min(w, h) > 0.095:
+                        a, b = (max(2, ceil(k * DENSITY * density)) for k in (w, h))
+                        charts.append((a + 4, b + 4, points, norms[0], count))
+                        use = True
+                center = mul(tuple(map(sum, zip(*points))), 1 / len(points))
+                for p, n, tex in zip(points, norms, uv):
+                    verts.append((*p, *n, *tex, 0.0, 0.0, *tint, 1.0 if use else 0.0))
+                    if not use and mat not in ("glow", "glass"):
+                        samples.append((*add(p, mul(sub(center, p), 0.016)), *n))
+                        references.append(count)
+                    count += 1
+            surfaces.append([z, mat, np.array(verts, np.float32), np.array(indices, np.int32)])
+    log("vertices", count, "shadow tris", len(tris), "lamps", len(g.lamps))
+    data = np.concatenate([s[2] for s in surfaces])
+    for s in surfaces:
+        s[2] = len(s[2])
+    tri = np.array(tris, np.float32)
+    lights = np.array(g.lamps, np.float32)
+    bake = ctypes.CDLL("tools/cache/bake.so").illuminate
+    bake.restype = None
+
+    def calc(v):
+        out = np.empty((len(v), 3), np.float32)
+        ptr = lambda a: a.ctypes.data_as(ctypes.c_void_p)
+        bake(len(tri), ptr(tri), len(lights), ptr(lights), len(v), ptr(v), ptr(out), quality)
+        return out
+
+    # Small props store irradiance directly in COLOR. Larger faces use UV2.
+    data[references, 10:13] *= calc(np.array(samples, np.float32))
+    log("vertex lighting", len(samples))
+    del samples, references
+    pixels = np.zeros((SIZE, SIZE, 6), np.float32)
+    x = y = row = 0
+    for w, h, points, n, i in sorted(charts, key=lambda c: -c[1]):
+        if x + w > SIZE:
+            y += row
+            row = x = 0
+        row = max(row, h)
+        assert y + h <= SIZE, ("lightmap full", w, h)
+        data[i : i + 4, 8:10] = (
+            np.array([[x + 2, y + 2], [x + w - 2, y + 2], [x + w - 2, y + h - 2], [x + 2, y + h - 2]]) / SIZE
+        )
+        p, q, _, r = np.asarray(points)
+        us = np.clip((np.arange(w) - 1.5) / (w - 4), 0.001, 0.999)
+        vs = np.clip((np.arange(h) - 1.5) / (h - 4), 0.001, 0.999)
+        region = pixels[y : y + h, x : x + w]
+        region[:, :, :3] = p + (q - p) * us[None, :, None] + (r - p) * vs[:, None, None]
+        region[:, :, 3:] = n
+        x += w
+    log("lightmap occupied rows", y + row, "charts", len(charts))
+    atlas = np.zeros((SIZE, SIZE, 3), np.uint8)
+    rgb = calc(pixels[: y + row].reshape(-1, 6)).reshape(y + row, SIZE, 3)
+    atlas[: y + row] = np.clip(rgb * 76, 0, 255)
+    Image.fromarray(atlas).save("art/light.png", compress_level=2)
+    log("baked")
+    with open("tools/cache/estate.bin", "wb") as file:
+
+        def meta(obj):
+            raw = json.dumps(obj).encode("utf8")
+            file.write(struct.pack("<I", len(raw)))
+            file.write(raw)
+
+        meta(dict(bodies=g.bodies, hinges=g.hinges, materials=g.materials, halos=g.halos))
+        i = 0
+        for zone, mat, n, ids in surfaces:
+            meta([zone, mat, n, len(ids)])
+            v = data[i : i + n]
+            v[:, 10:13] /= 3
+            for a, b in ((0, 3), (3, 6), (6, 8), (8, 10), (10, 14)):
+                file.write(v[:, a:b].copy().tobytes())
+            file.write(ids.tobytes())
+            i += n
+    log(len(surfaces), "surfaces", sum(len(s[3]) for s in surfaces) // 3, "triangles")

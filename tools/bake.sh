@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# Optional offline art rebuild. The APK build uses the committed scene instead.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+mkdir -p tools/cache
+blender --background --factory-startup --python-exit-code 1 --python tools/workshop.py
+g++ -std=c++17 -O3 -ffast-math -fopenmp -fPIC -shared tools/bake.cpp -lembree4 -o tools/cache/bake.so
+python3 tools/make.py
+godot --headless --xr-mode off --import
+godot --headless --xr-mode off --script tools/pack.gd
+godot --headless --xr-mode off --fixed-fps 72 --script tools/walk_test.gd

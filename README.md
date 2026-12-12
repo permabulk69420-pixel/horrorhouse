@@ -1,0 +1,51 @@
+# Morrow House
+
+An explorable night-time Victorian estate for Meta Quest 3 in Godot 4.7.2. Start inside the iron gate. Follow the lamps into the stair hall and look up at the landing.
+
+![Approach from the driveway, captured in Godot](docs/approach.jpg)
+
+## Try it on Quest
+
+1. Download the signed `MorrowHouse.apk`. For builds from GitHub, open [Quest APK runs](https://github.com/permabulk69420-pixel/horrorhouse/actions/workflows/quest.yml), select a successful run and download and unzip the **MorrowHouse-Quest3** artifact while signed in.
+2. Enable Developer Mode for the Quest, connect by USB and accept the debugging prompt in the headset. Sideload using Meta Quest Developer Hub, SideQuest or `adb install -r MorrowHouse.apk`.
+3. Launch **Morrow House** under **Unknown Sources**. The left stick moves in the direction you look. The right stick turns smoothly around your current head position. Use the headset's normal recenter gesture if needed.
+
+These are development builds using the release runtime. Fresh CI machines generate different development keys. If Android reports `INSTALL_FAILED_UPDATE_INCOMPATIBLE`, uninstall the previous Morrow House build before installing the replacement. This walkthrough stores no progress. The package ID is `com.permabulk.morrowhouse`.
+
+## Explore
+
+| Floor | West | Centre | East |
+| --- | --- | --- | --- |
+| Upper | Four-poster room and bath | Portrait gallery and balcony | Nursery with piano and a study |
+| Lower | Firelit parlour and library | Entry hall, staircase and rear exit | Dining room, tower bay and kitchen |
+
+The porch, perimeter path around the building and rear garden are open. Door leaves stand open on separate hinge nodes. This pass focuses on the environment and movement. There are no hand models, items, puzzles or enemies.
+
+![Interior views from the desktop renderer](docs/rooms.jpg)
+
+## Run and build
+
+The baked estate and all textures are committed. Desktop development only needs Godot 4.7.2. Run `godot --headless --xr-mode off --import` once, then `godot --xr-mode off`. Use WASD and mouse, or left and right arrows to turn. Escape frees the pointer and a click captures it again.
+
+The [workflow](.github/workflows/quest.yml) builds on pushes to main and manual runs. For a local Linux build, put Godot on PATH, install the matching Android export templates and configure the Android SDK and JDK paths in Godot's editor settings. Set `JAVA_HOME` to JDK 17 and `ANDROID_HOME` to an SDK with Android 36, build tools 36.1.0 and platform tools. Run `bash tools/quest.sh`. It installs the pinned OpenXR Vendors plugin with a SHA-256 check, tests the scene, exports the ARM64 Gradle build, verifies the signature and checks the packaged assets and manifest. The output is `build/MorrowHouse.apk`. The first Gradle build needs network access. Godot's three `GODOT_ANDROID_KEYSTORE_RELEASE_*` environment variables can supply a persistent signing identity.
+
+For the movement and material tests only, run the following after import.
+
+```sh
+godot --headless --xr-mode off --fixed-fps 72 --script tools/walk_test.gd
+```
+
+On a machine with a display, `godot --xr-mode off --audio-driver Dummy --script tools/views.gd -- gate stair parlour` writes PNGs under /tmp. Omit the arguments after the script name to capture all views.
+
+## Editing the house
+
+- `house.tscn` combines the estate, sky, audio and player. One unit equals one metre. The front faces +Z and the upper floor is 3.6 m above the vestibule.
+- `walk.gd` handles local-floor OpenXR tracking, head-relative movement and turn pivot correction. The controller input is the default OpenXR primary axis. The stairs have a smooth collision ramp.
+- `art/estate.scn` is generated. Instantiate it in another scene or edit the generators for permanent changes. Each room has batched meshes and solid collision. The `Door_*` pivots contain both leaf geometry and collision. Before adding interactive doors, account for the static shadows baked in their open positions.
+- `tools/workshop.py` models curved furniture in background Blender. `house.py`, `rooms.py`, `grounds.py` and `details.py` construct the architecture, furniture placement, foliage and ornaments. Extend the garden from `grounds.py`.
+- `tools/bake.cpp` uses Embree to trace static lamps, moonlight and occlusion. `pack.py` packs larger surfaces into a 4096² atlas and shades small props per vertex. `pack.gd` saves a compressed Godot scene. Rebuild with `bash tools/bake.sh` on Linux using Blender 4.3, Python 3.12, NumPy, Pillow, g++ with OpenMP and Embree 4 development files. For a quicker iteration use `QUALITY=2 DENSITY=23 bash tools/bake.sh` and rerun at the defaults before committing both baked outputs.
+- `tools/textures.py` optionally fetches CC0 scans from [Poly Haven](https://polyhaven.com/textures) and combines diffuse, normal and AO detail offline. The source asset IDs are listed in the script. `ornament.py` generates the wallpaper, rug, signage, clock face and cloud noise. `icon.py` draws the launcher icon. `sound.py` synthesizes looping wind, wood, clock and ember sounds. These optional scripts also use SciPy, Liberation Serif, curl and FFmpeg. The four paintings in `art/portraits.png` are original AI-generated artwork. Engine and plugin notices are in `notices/`.
+
+## Performance checks
+
+The build requests 72 Hz when advertised and medium fixed foveation, with 2× MSAA and the OpenGL Compatibility renderer. SpaceWarp is off. Across the included desktop camera views the largest observed frame was about 377k primitives and 227 draw calls. Those are single-view Godot counters. Check native refresh, GPU time and compositor drops on a Quest with OVR Metrics Tool, especially looking back from the gate and across the upstairs gallery. A native 72 Hz frame has about 13.9 ms.
