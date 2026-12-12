@@ -62,7 +62,29 @@ def distant_bark(segments):
     return index, np.array(out, np.int32)
 
 
-def write():
+def moving_light(calc):
+    """Sample the house bake from six directions on a half-metre grid.
+
+    Four horizontal tiles hold the mean and the three signed gradients. Stack
+    XZ slices vertically for filtering in the Compatibility renderer.
+    """
+    y, z, x = np.mgrid[-2:16, -56:72, -56:56]
+    points = np.column_stack((x.ravel(), y.ravel(), z.ravel())).astype(np.float32) * 0.5
+    axes = np.eye(3, dtype=np.float32)
+    dirs = np.vstack((axes, -axes))
+    samples = np.empty((6, len(points), 6), dtype=np.float32)
+    samples[:, :, :3] = points
+    samples[:, :, 3:] = dirs[:, None, :]
+    field = calc(samples.reshape(-1, 6)).reshape(6, 18 * 128, 112, 3)
+    tiles = [field.mean(axis=0) * 96]
+    for i in range(3):
+        tiles.append(128 + (field[i] - field[i + 3]) * 64)
+    atlas = np.clip(np.rint(np.concatenate(tiles, axis=1)), 0, 255).astype(np.uint8)
+    Image.fromarray(atlas).save("vr/room_light.png")
+    log("moving light", len(points), "probes")
+
+
+def write(probes_only=False):
     charts = []
     tris = []
     surfaces = []
@@ -124,6 +146,10 @@ def write():
         ptr = lambda a: a.ctypes.data_as(ctypes.c_void_p)
         bake(len(tri), ptr(tri), len(lights), ptr(lights), len(v), ptr(v), ptr(out), quality)
         return out
+
+    moving_light(calc)
+    if probes_only:
+        return
 
     # Share lighting on smooth seams, including the UV wrap of swept branches.
     # Full vertex welding follows after shading so material boundaries remain sharp.

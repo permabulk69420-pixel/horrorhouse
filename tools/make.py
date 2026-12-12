@@ -1,4 +1,5 @@
 import json
+import sys
 
 import geo as g
 from craft import chandelier
@@ -36,4 +37,4 @@ chandelier(0, 4.72, 1.56, 2.28)
 chandelier(9, 2.303, 4.46, 1.097)
 grounds()
 details()
-write()
+write(probes_only="--probes-only" in sys.argv)

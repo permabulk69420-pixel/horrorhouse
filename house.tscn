@@ -11,6 +11,8 @@
 [ext_resource type="AudioStream" path="res://art/embers.ogg" id="7"]
 [ext_resource type="AudioStream" path="res://art/clock.ogg" id="8"]
 
+[ext_resource type="Script" path="res://vr/rig.gd" id="9"]
+
 [sub_resource type="CapsuleShape3D" id="Capsule"]
 radius = 0.22
 height = 1.68
@@ -54,9 +56,14 @@ current = true
 
 [node name="Left" type="XRController3D" parent="Walker/Origin"]
 tracker = &"left_hand"
+pose = &"grip"
 
 [node name="Right" type="XRController3D" parent="Walker/Origin"]
 tracker = &"right_hand"
+pose = &"grip"
+
+[node name="Hands" type="Node3D" parent="Walker/Origin"]
+script = ExtResource("9")
 
 [node name="Dust" type="MeshInstance3D" parent="."]
 script = ExtResource("5")

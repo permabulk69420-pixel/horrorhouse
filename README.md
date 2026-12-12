@@ -12,13 +12,19 @@ A night-time Victorian estate for Meta Quest 3, built in Godot 4.7.2. Start insi
 
 These are development builds using the release runtime. Fresh CI machines generate different development keys. If Android reports `INSTALL_FAILED_UPDATE_INCOMPATIBLE`, uninstall the previous Morrow House build before installing the replacement. This walkthrough stores no progress. The package ID is `com.permabulk.morrowhouse`.
 
+## Controller hands
+
+You start with empty hands. Press **A** on the right controller or **X** on the left to cycle through Kite, Jackal and empty. Press the other controller’s button to transfer the current prop. With Jackal selected, squeeze the free controller’s grip near the second contact point to blend in the two-hand pose. Let go or move away to return to the free pose.
+
+These are cosmetic props. The animated hands follow the Touch controllers. Optical hand tracking is off.
+
 ## Explore the estate
 
 From the parlour, walk into the music room overlooking the drive. From the library, take the garden walk to the north wing for billiards and the study. The scullery and pantry sit off the kitchen in the east wing.
 
 Upstairs there are five bedrooms and a nursery. The Blue room has a private sitting room over the music room, a dressing area and a bathroom. Follow the long gallery north for the Fern and twin bedrooms and a shared bath, or east for the Rose bedroom and another bath. The Gold room and nursery each open onto the landing.
 
-The 21 doors stand open on separate hinge nodes. This build focuses on the house and movement. It has no hand models, inventory, puzzles or enemies.
+The 21 doors stand open on separate hinge nodes. The walkthrough has no inventory, puzzles or enemies.
 
 [View the scale floor plan](docs/plan.svg) · [See the previous build’s close-ups of the fittings](docs/details.jpg)
 
@@ -37,6 +43,14 @@ godot --headless --xr-mode off --fixed-fps 72 --script tools/walk_test.gd
 ```
 
 On a machine with a display, `godot --xr-mode off --audio-driver Dummy --script tools/views.gd -- gate stair parlour` writes PNGs under /tmp. Omit the arguments after the script name to capture all views.
+
+## Avatar assets and poses
+
+The hand models, animations and skin textures come from the [Skatepark Godot project](https://github.com/permabulk69420-pixel/Skatepark-godot/tree/c8823eba50a3092c5395ead235f7e8761640e623) on branch `ccr-c564a031-w67ts5`. The [skin provenance and CC0 notice](notices/hand_skin/) apply to the skin assets. The two Blender props were supplied separately. `tools/export_prop.py` exports their static geometry, maps and authored markers. The original prop files stay outside the project.
+
+The offline solver deforms each hand against the imported mesh and saves separate left and right poses. To regenerate `vr/poses.json`, install NumPy and SciPy and run `OPENBLAS_NUM_THREADS=1 python3 tools/fit_avatar.py` from the project root. Godot blends the saved poses at runtime. The house bake also writes `vr/room_light.png`, which lights the avatar as it moves between rooms.
+
+Run `godot --headless --xr-mode off --script tools/vr_preview.gd` to check the avatar with simulated controller transforms. Omit `--headless` on a machine with a display to capture three views under `/tmp/morrow-*.png`.
 
 ## Furniture in Blender
 
@@ -60,4 +74,4 @@ Save edits to the Blender file and run `bash tools/bake.sh` to rebuild the estat
 
 ## Performance checks
 
-The build requests 72 Hz when advertised and medium fixed foveation, with 2× MSAA and the OpenGL Compatibility renderer. SpaceWarp is off. The busiest sampled desktop view drew 1,761,364 triangles in 472 draw calls looking in from the gate at 1152 × 720. Godot counts the primitives submitted for each frame. The meshes here all use triangles, so a primitive counts as one rendered triangle. These figures are for a single desktop view. On Quest, check frame time and compositor drops with OVR Metrics Tool. A native 72 Hz frame has about 13.9 ms.
+The build requests 72 Hz when advertised and medium fixed foveation, with 2× MSAA and the OpenGL Compatibility renderer. SpaceWarp is off. With the controller hands hidden, the busiest sampled desktop view drew 1,761,364 triangles in 472 draw calls looking in from the gate at 1152 × 720. Godot counts the primitives submitted for each frame. The meshes here all use triangles, so a primitive counts as one rendered triangle. These figures are for a single desktop view. On Quest, check frame time and compositor drops with OVR Metrics Tool. A native 72 Hz frame has about 13.9 ms.

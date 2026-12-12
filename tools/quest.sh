@@ -9,6 +9,7 @@ mkdir -p build
 touch build/.gdignore
 godot --headless --xr-mode off --import
 godot --headless --xr-mode off --fixed-fps 72 --script tools/walk_test.gd
+godot --headless --xr-mode off --script tools/vr_preview.gd
 if [[ -z "${GODOT_ANDROID_KEYSTORE_RELEASE_PATH:-}" ]]; then
     # Godot creates the development keystore on first editor startup.
     export GODOT_ANDROID_KEYSTORE_RELEASE_PATH="${XDG_DATA_HOME:-$HOME/.local/share}/godot/keystores/debug.keystore"
@@ -29,10 +30,10 @@ if grep -Fq 'EYE_TRACKING' build/manifest.txt; then
     exit 1
 fi
 unzip -Z1 "$apk" >build/contents.txt
-for asset in lib/arm64-v8a/libopenxr_loader.so lib/arm64-v8a/libgodotopenxrvendors.so assets/art/estate.scn assets/twig.gdshader; do
+for asset in lib/arm64-v8a/libopenxr_loader.so lib/arm64-v8a/libgodotopenxrvendors.so assets/art/estate.scn assets/twig.gdshader assets/vr/poses.json; do
     grep -Fxq "$asset" build/contents.txt
 done
-for image in twig.png indigo.jpg myrtle.jpg runner.jpg light.png; do
-    grep -Fq "assets/.godot/imported/$image-" build/contents.txt
+for resource in twig.png indigo.jpg myrtle.jpg runner.jpg light.png room_light.png LeftHand.glb RightHand.glb visual.glb; do
+    grep -Fq "assets/.godot/imported/$resource-" build/contents.txt
 done
 sha256sum "$apk"
