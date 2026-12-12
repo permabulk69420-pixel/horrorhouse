@@ -12,8 +12,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-java@v6.3.0
         with:
           distribution: temurin
           java-version: '17'
@@ -47,9 +47,8 @@ jobs:
           SETTINGS
       - name: Test movement, export and verify signed Quest APK
         run: bash tools/quest.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7.0.2
         with:
-          name: MorrowHouse-Quest3
           path: build/MorrowHouse.apk
           if-no-files-found: error
-          compression-level: 0
+          archive: false

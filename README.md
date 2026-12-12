@@ -6,7 +6,7 @@ An explorable night-time Victorian estate for Meta Quest 3 in Godot 4.7.2. Start
 
 ## Try it on Quest
 
-1. Download the signed `MorrowHouse.apk`. For builds from GitHub, open [Quest APK runs](https://github.com/permabulk69420-pixel/horrorhouse/actions/workflows/quest.yml), select a successful run and download and unzip the **MorrowHouse-Quest3** artifact while signed in.
+1. Download the signed `MorrowHouse.apk`. For builds from GitHub, open [Quest APK runs](https://github.com/permabulk69420-pixel/horrorhouse/actions/workflows/quest.yml), select a successful run and download the **MorrowHouse.apk** artifact while signed in.
 2. Enable Developer Mode for the Quest, connect by USB and accept the debugging prompt in the headset. Sideload using Meta Quest Developer Hub, SideQuest or `adb install -r MorrowHouse.apk`.
 3. Launch **Morrow House** under **Unknown Sources**. The left stick moves in the direction you look. The right stick turns smoothly around your current head position. Use the headset's normal recenter gesture if needed.
 
