@@ -1,16 +1,19 @@
 """Blender source builder for Rook Fuel. The saved collections can also be edited directly."""
 
 import sys
-from math import sin, cos, pi
+from math import pi
 from pathlib import Path
 from random import Random
 import bpy
-from mathutils import Vector, Matrix
+from mathutils import Matrix
 
 sys.path.insert(0, str(Path.cwd() / "tools"))
-from blendkit import section, frame, part, block, beam, roundbar, ring, object_at, solid, save
+from blendkit import section, frame, part, block, beam, roundbar, object_at, solid, save
 from brands import rect
 from dispenser import build, place
+from ute import ute
+import stock
+import garage
 
 r = Random(428)
 u = r.uniform
@@ -63,27 +66,6 @@ def label(txt, x, y, z, w, h, key="labels", tilt=0, lying=False, tint=white):
         rot = Matrix.Rotation(-pi / 2, 3, "X") @ rot
     ob = part(txt.title(), (key, tint), points, [(0, 1, 2, 3)], (x, y, z), rot, uv=uv, lm=0.71)
     ob["cast"] = False
-
-
-def conduit(path, radius, spec=black, name="Hose", sides=9):
-    # Swept continuous profile, including the small radius turns at both ends.
-    pts = list(map(Vector, path))
-    verts, faces = [], []
-    axis = Vector((0, 0, 1))
-    for i, p in enumerate(pts):
-        t = (pts[min(i + 1, len(pts) - 1)] - pts[max(i - 1, 0)]).normalized()
-        if abs(axis.dot(t)) > 0.996:
-            axis = Vector((1, 0, 0))
-        v = t.cross(axis).normalized()
-        axis = v.cross(t).normalized()
-        for j in range(sides):
-            a = j * 2 * pi / sides
-            verts.append(p + radius * (axis * cos(a) + v * sin(a)))
-            if i:
-                k = (i - 1) * sides
-                q = k + (j + 1) % sides
-                faces.append((k + j, q, q + sides, k + j + sides))
-    part(name, spec, verts, faces)
 
 
 def batten(x, y, z, live=True, watts=4.8, tint=cold):
@@ -332,20 +314,8 @@ for x, z, on in [
 
 
 def goods(x, y, z, w, h, kind):
-    # Solid product backs remain visible from either end of the aisle.
-    box(
-        [red, blue, dark, grey, red, yellow][kind % 6],
-        x,
-        y + h / 2,
-        z,
-        w,
-        h,
-        w * 0.852,
-        "Carton",
-        0.006,
-        lm=0,
-    )
-    label("pack" + str(kind), x, y + h / 2, z + w * 0.426 + 0.003, w * 0.961, h * 0.966)
+    with frame(x, y, z):
+        stock.item(kind, w, h)
 
 
 def shelves(length):
@@ -390,7 +360,8 @@ with frame(-14.362, 0.03, -8.186, pi / 2):
                 for k in range(7):
                     if r.random() < 0.44:
                         continue
-                    goods((k - 3) * 0.155, y + 0.029, 0.147, 0.114, 0.266, 6 + (j + i) % 6)
+                    with frame((k - 3) * 0.155, y + 0.029, 0.147):
+                        stock.cooler((j + i) % 6, j)
             box(glass, 0, 1.217, 0.298, 1.231, 1.814, 0.018, "Cooler door")
             box(chrome, 0.518, 1.148, 0.347, 0.041, 0.601, 0.058, "Pull", 0.01)
             label("wing", 0, 2.311, 0.013, 1.162, 0.316, "electric" if i < 2 else "labels")
@@ -518,43 +489,19 @@ for y in (1.134, 1.516):
     box(blue, 11.45, y, -14.827, 3.771, 0.081, 0.081, "Pipe")
 batten(1.372, 3.368, -7.631, True, 2.761, (0.951, 0.673, 0.308))
 box(black, 8.55, 2.882, -3.916, 6.818, 0.111, 0.182, "Handle rail", 0.015)
-# Chain hoist, an empty two-post lift and trays of spares.
-for i in [-1, 1]:
-    with frame(8.49 + 1.789 * i, 0, -9.456):
-        box(blue, 0, 1.992, 0, 0.384, 3.984, 0.54, "Lift column", 0.035, 0.644, True)
-        box(metal, 0, 0.079, 0, 0.637, 0.157, 0.847, "Baseplate", 0.021)
-        box(yellow, -0.191 * i, 1.031, 0, 0.209, 1.451, 0.564, "Lift collar", 0.018)
-        label("caution", 0, 1.99, 0.274, 0.274, 0.125)
-        for s in [-1, 1]:
-            beam((0, 0.427, s * 0.192), (-0.923 * i, 0.427, s * 1.281), 0.159, 0.184, yellow, "Lift arm")
-            line((-0.923 * i, 0.428, s * 1.281), (-0.923 * i, 0.636, s * 1.281), 0.142, black, 16)
-        solid((-0.457 * i, 0.28, 0), (1.206, 0.56, 2.81))
-box(metal, 8.49, 4.12, -9.456, 3.967, 0.29, 0.38, "Lift rail")
-box(dark, 8.73, 0.553, -14.058, 5.21, 1.067, 1.308, "Workbench", 0.027, 0.86, True)
-box(wood, 8.73, 1.118, -14.058, 5.497, 0.107, 1.417, "Bench", 0.014)
+# An empty two-post lift, the workbench, a tool cabinet and stacked tyres.
+garage.lift()
+garage.workbench(8.73, -14.058)
 for j in range(14):
     x = 6.424 + j * 0.34
     h = u(0.132, 0.501)
-    line((x, 1.166, -14.058), (x, 1.166 + h, -14.058), 0.102, r.choice([red, blue, rust]), 12)
+    garage.oil(x, 1.172, -14.2, 0.12 + h * 0.45, r.choice([red, blue, rust]))
 for x in [6.263, 8.071, 10.543]:
     label("oil", x, 1.948, -14.864, 1.519, 0.821, tilt=u(-0.235, 0.239))
-box(red, 12.498, 0.748, -11.021, 1.666, 1.424, 0.787, "Tool cabinet", 0.034, 0.623, True)
-for j in range(7):
-    box(dark, 12.498, 0.27 + j * 0.173, -10.621, 1.583, 0.154, 0.037, "Drawer", 0.012)
-    box(chrome, 12.498, 0.307 + j * 0.173, -10.558, 1.289, 0.045, 0.057, "Pull", 0.009)
+garage.tool_cabinet(12.498, -11.021)
 for i in range(2):
     with frame(12.579, 0.034, -8.314 + i * 1.16):
-        for j in range(3 + i):
-            line((0, 0.257 * j, 0), (0, 0.257 * j + 0.249, 0), 0.453, black, 24, "Tyre")
-            line((0, 0.257 * j + 0.064, 0), (0, 0.257 * j + 0.197, 0), 0.468, dark, 24, "Tread")
-        line(
-            (0, 0.257 * (3 + i) - 0.015, 0),
-            (0, 0.257 * (3 + i), 0),
-            0.246,
-            ("enamel", (0.017, 0.016, 0.023)),
-            24,
-        )
-        solid((0, 0.429, 0), (0.858, 0.883, 0.858))
+        garage.tyres(3 + i)
 for j in range(4):
     carton(4.037, 0.026 + j // 2 * 0.72, -6.136 - (j % 2) * 0.913, 0.893, 0.719, 0.753, u(-0.115, 0.115))
 
@@ -573,15 +520,10 @@ def drum(x, z):
 for x, z in [(12.638, -2.614), (13.411, -2.771), (13.351, -1.891), (15.343, -9.41), (-16.611, -5.701)]:
     drum(x, z)
 with frame(14.86, 0, 0.102, -0.667):
-    box(cream, 0, 0.717, 0, 1.233, 1.425, 0.773, "Compressor", 0.087, 0.737, True)
-    label("air", 0, 1.11, 0.398, 1.071, 0.45)
-    for j in range(7):
-        box(dark, 0, 0.247 + j * 0.07, 0.396, 0.832, 0.028, 0.027, "Vent")
+    garage.compressor()
     line((-0.482, 1.389, 0), (-0.482, 2.873, 0), 0.048, red)
     box(("glow", (0.978, 0.714, 0.485)), -0.482, 2.873, 0, 0.72, 0.176, 0.291, "Top light", 0.042)
     light((-0.49, 2.726, 0.149), 4.114, 5.767, gold, 0.812, 0.563)
-    for j in range(4):
-        ring((0.168, 0.688, 0.47 + j * 0.029), 0.41 - 0.035 * j, 0.031, 0.035, black, 24)
 for x, z in [(-16.742, -9.0), (16.447, -13.241)]:
     with frame(x, 0, z, -0.174):
         box(("enamel", (0.186, 0.442, 0.333)), 0, 0.697, 0, 3.011, 1.359, 1.681, "Skip", 0.105, 0.591, True)
@@ -608,88 +550,6 @@ for i in range(9):
 section("Ute")
 
 
-# Bent sheet-metal shell, flared wheel openings and a glazed two-seat cab.
-def truck():
-    faded = ("enamel", (0.334, 0.701, 0.624))
-    line((0, 0.436, -2.21), (0, 0.436, 2.143), 0.137, rust)
-    box(black, 0, 0.625, -0.033, 1.525, 0.373, 4.692, "Chassis", 0.084)
-    box(faded, 0, 0.996, 0.019, 1.94, 0.464, 4.916, "Body", 0.109, 0.627)
-    box(faded, 0, 1.206, 1.682, 1.878, 0.214, 1.52, "Bonnet", 0.074)
-    box(dark, 0, 1.218, -1.511, 1.656, 0.062, 1.511, "Tray liner", 0.014)
-    box(faded, 0, 1.289, -2.401, 1.884, 0.218, 0.153, "Tailgate", 0.041)
-    # Roof profile, windshield and rear screen.
-    box(faded, 0, 1.962, -0.127, 1.819, 0.142, 1.291, "Roof", 0.069)
-    for s in [-1, 1]:
-        box(faded, s * 0.886, 1.258, -1.584, 0.149, 0.266, 1.631, "Tray wall", 0.048)
-        beam((s * 0.916, 1.24, 0.984), (s * 0.814, 1.95, 0.416), 0.094, 0.114, faded, "Pillar")
-        beam((s * 0.92, 1.17, -0.754), (s * 0.837, 1.944, -0.706), 0.163, 0.147, faded, "Pillar")
-        box(faded, s * 0.934, 0.756, 0.106, 0.084, 0.652, 1.484, "Door", 0.038)
-        box(metal, s * 0.996, 1.091, -0.436, 0.053, 0.064, 0.264, "Door handle", 0.019)
-        box(black, s * 1.094, 1.374, 0.706, 0.271, 0.181, 0.168, "Mirror", 0.042)
-        beam((s * 0.878, 1.286, 0.673), (s * 1.102, 1.364, 0.683), 0.049, 0.049, dark)
-        box(black, s * 0.462, 1.391, -0.437, 0.611, 0.676, 0.259, "Seat", 0.081)
-        box(dark, s * 0.462, 1.774, -0.456, 0.367, 0.236, 0.179, "Headrest", 0.047)
-        if s == 1:
-            part(
-                "Side window",
-                glass,
-                [
-                    (0.928, 1.231, -0.658),
-                    (0.928, 1.231, 0.946),
-                    (0.816, 1.897, 0.427),
-                    (0.816, 1.897, -0.658),
-                ],
-                [(0, 1, 2, 3)],
-            )["cast"] = False
-        for z in [-1.556, 1.612]:
-            with frame(s * 0.962, 0.419, z, s * pi / 2):
-                line((0, 0, -0.224), (0, 0, 0.108), 0.418, black, 32, "Tyre")
-                for rad, t, spec in [
-                    (0.371, 0.119, dark),
-                    (0.346, 0.129, black),
-                    (0.269, 0.14, metal),
-                    (0.216, 0.15, dark),
-                    (0.083, 0.176, chrome),
-                ]:
-                    line((0, 0, 0.098), (0, 0, t), rad, spec, 24)
-                for j in range(7):
-                    a = j * 2 * pi / 7
-                    beam(
-                        (0, 0, 0.158),
-                        (0.236 * cos(a), 0.236 * sin(a), 0.158),
-                        0.052,
-                        0.032,
-                        rust,
-                        "Spoke",
-                        0,
-                    )
-                conduit(
-                    [(0.479 * cos(j * pi / 18), 0.478 * sin(j * pi / 18), 0.027) for j in range(19)],
-                    0.079,
-                    faded,
-                    "Arch",
-                )
-    part(
-        "Windscreen",
-        glass,
-        [(-0.916, 1.248, 0.971), (0.916, 1.248, 0.971), (0.819, 1.91, 0.413), (-0.819, 1.91, 0.413)],
-        [(0, 1, 2, 3)],
-    )["cast"] = False
-    box(glass, 0, 1.578, -0.701, 1.574, 0.694, 0.022, "Rear screen")
-    ring((0.49, 1.418, 0.426), 0.204, 0.028, 0.044, black, 24)
-    for s in [-1, 1]:
-        box(dark, 0, 0.584, 2.437 * s, 1.991, 0.243, 0.182, "Bumper", 0.045)
-        with frame(0, 0, 2.451 * s, 0 if s == 1 else pi):
-            label("plate", 0, 0.623, 0.086, 0.526, 0.153)
-            for k in [-1, 1]:
-                box(chrome if s > 0 else red, k * 0.717, 1.012, 0.019, 0.393, 0.232, 0.114, "Lamp", 0.034)
-                box(yellow if s > 0 else cream, k * 0.872, 1.027, 0.086, 0.071, 0.172, 0.028, "Lens", 0.01)
-    box(dark, 0, 0.974, 2.479, 0.984, 0.343, 0.089, "Grille", 0.026)
-    for i in range(5):
-        box(metal, 0, 0.853 + 0.057 * i, 2.535, 0.922, 0.029, 0.031, "Vent")
-    solid((0, 0.734, 0), (2.071, 1.511, 5.044))
-
-
 with frame(-15.841, 0.017, 9.373, 0.659):
-    truck()
+    ute()
 save("Rook.blend", 36, (-1, -1.2, 2.71))

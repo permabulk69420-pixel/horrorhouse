@@ -7,10 +7,11 @@ Game space in metres: Y is up from the island top, the two customer faces look a
 from math import atan2, cos, pi, sin
 
 import bpy
+
 from mathutils import Matrix, Vector
 
 import blendkit as k
-from blendkit import block, frame, part, solid
+from blendkit import block, decal, frame, lathe, loft, rounded, solid, spline, sweep
 from brands import part_rect, rect
 
 red = ("enamel", (1.446, 0.193, 0.128))
@@ -31,161 +32,6 @@ lcd = (0.651, 0.812, 0.615)
 # Extents of the shell, used by the end fittings.
 END = 0.57
 HEAD_END = 0.58
-
-
-def smooth(ob, angle=0.9):
-    ob.data.shade_smooth()
-    ob.data.set_sharp_from_angle(angle=angle)
-    return ob
-
-
-def rounded(label, spec, pos, size, r, seg=3, vertical=False, lm=0.0, rot=None):
-    """Box with rounded edges and hardened normals, so flat faces stay flat."""
-    ob = block(label, spec, pos, size, 0, lm, False, rot)
-    me = ob.data
-    me.shade_smooth()
-    bevel = ob.modifiers.new("Rounded", "BEVEL")
-    bevel.width = r
-    bevel.segments = seg
-    bevel.harden_normals = True
-    if vertical:
-        # Only the edges along game Y (Blender Z).
-        # The square edges stay sharp so the top and bottom do not bend the face normals.
-        weight = me.attributes.new("bevel_weight_edge", "FLOAT", "EDGE")
-        sharp = me.attributes.new("sharp_edge", "BOOLEAN", "EDGE")
-        for e in me.edges:
-            a, b = (me.vertices[i].co for i in e.vertices)
-            upright = abs(a.x - b.x) < 1e-6 and abs(a.y - b.y) < 1e-6
-            weight.data[e.index].value = float(upright)
-            sharp.data[e.index].value = not upright
-        bevel.limit_method = "WEIGHT"
-    else:
-        bevel.limit_method = "ANGLE"
-        bevel.angle_limit = 0.65
-    return ob
-
-
-def decal(uvs, x, y, z, w, h, key="labels", tint=(1.0, 1.0, 1.0), name="Decal"):
-    a, b, c, d = uvs
-    points = [(x - w / 2, y - h / 2, z), (x + w / 2, y - h / 2, z), (x + w / 2, y + h / 2, z), (x - w / 2, y + h / 2, z)]
-    uv = [(a, 1 - d), (c, 1 - d), (c, 1 - b), (a, 1 - b)]
-    ob = part(name, (key, tint), points, [(0, 1, 2, 3)], uv=uv, lm=0.71 if key == "labels" else 0)
-    ob["cast"] = False
-    return ob
-
-
-def sweep(label, spec, path, radius, sides=12, caps=(True, True), squash=1.0, up=(0, 1, 0), M=None):
-    """Tube along a polyline with continuous UVs. radius may vary per point."""
-    pts = [Vector(p) for p in path]
-    ref = Vector(up)
-    if M is not None:
-        pts = [M @ p for p in pts]
-        ref = M.to_3x3() @ ref
-    radii = list(radius) if isinstance(radius, (list, tuple)) else [radius] * len(pts)
-    n = len(pts)
-    tangents = []
-    for i in range(n):
-        t = pts[min(i + 1, n - 1)] - pts[max(i - 1, 0)]
-        tangents.append(t.normalized() if t.length > 1e-9 else tangents[-1])
-    if abs(ref.normalized().dot(tangents[0])) > 0.97:
-        ref = Vector((1, 0, 0))
-    normal = (ref - tangents[0] * ref.dot(tangents[0])).normalized()
-    repeat = k.repeats.get(spec[0], 1)
-    verts, uvs, faces = [], [], []
-    along = 0.0
-    for i, p in enumerate(pts):
-        t = tangents[i]
-        normal = (normal - t * normal.dot(t)).normalized()
-        side = t.cross(normal)
-        if i:
-            along += (p - pts[i - 1]).length
-        for j in range(sides + 1):
-            a = 2 * pi * j / sides
-            verts.append(tuple(p + radii[i] * (normal * cos(a) + side * sin(a) * squash)))
-            uvs.append((2 * pi * max(radii) * j / sides / repeat, along / repeat))
-            if i and j < sides:
-                q = (i - 1) * (sides + 1) + j
-                faces.append((q, q + 1, q + sides + 2, q + sides + 1))
-    for cap, i in zip(caps, (0, n - 1)):
-        if not cap or radii[i] <= 1e-6:
-            continue
-        start = len(verts)
-        for j in range(sides):
-            verts.append(verts[i * (sides + 1) + j])
-            uvs.append((cos(2 * pi * j / sides) * radii[i] / repeat, sin(2 * pi * j / sides) * radii[i] / repeat))
-        verts.append(tuple(pts[i]))
-        uvs.append((0, 0))
-        for j in range(sides):
-            a, b = start + j, start + (j + 1) % sides
-            faces.append((a, b, start + sides) if i else (b, a, start + sides))
-    return smooth(part(label, spec, verts, faces, uv=uvs))
-
-
-def lathe(label, spec, a, b, profile, sides=16, M=None, up=(0, 1, 0)):
-    """Turned part between points a and b. profile: (fraction along, radius) pairs."""
-    a, b = Vector(a), Vector(b)
-    path = [a.lerp(b, f) for f, _ in profile]
-    return sweep(label, spec, path, [r for _, r in profile], sides, M=M, up=up)
-
-
-def loft(label, spec, sections, sides=20, M=None, power=3.0):
-    """Rounded-rectangle sections (u, width, height, v offset) along local X."""
-    verts, uvs, faces = [], [], []
-    repeat = k.repeats.get(spec[0], 1)
-    for i, (u, w, h, dv) in enumerate(sections):
-        for j in range(sides + 1):
-            a = 2 * pi * j / sides
-            c, s = cos(a), sin(a)
-            # Superellipse: flat sides, round corners.
-            y = h / 2 * (abs(c) ** (2 / power)) * (1 if c >= 0 else -1)
-            z = w / 2 * (abs(s) ** (2 / power)) * (1 if s >= 0 else -1)
-            p = Vector((u, y + dv, z))
-            verts.append(tuple(M @ p if M is not None else p))
-            uvs.append((j / sides * 0.2 / repeat, u / repeat))
-            if i and j < sides:
-                q = (i - 1) * (sides + 1) + j
-                faces.append((q, q + 1, q + sides + 2, q + sides + 1))
-    last = len(sections) - 1
-    for i in (0, last):
-        start = len(verts)
-        for j in range(sides):
-            verts.append(verts[i * (sides + 1) + j])
-            uvs.append((0, 0))
-        u, w, h, dv = sections[i]
-        centre = Vector((u, dv, 0))
-        verts.append(tuple(M @ centre if M is not None else centre))
-        uvs.append((0, 0))
-        for j in range(sides):
-            a, b = start + j, start + (j + 1) % sides
-            faces.append((b, a, start + sides) if i == 0 else (a, b, start + sides))
-    return smooth(part(label, spec, verts, faces, uv=uvs))
-
-
-def spline(ctrl, step=0.045):
-    """Catmull-Rom through the control points, resampled to an even spacing."""
-    p = [Vector(c) for c in ctrl]
-    p = [2 * p[0] - p[1]] + p + [2 * p[-1] - p[-2]]
-    dense = []
-    for i in range(1, len(p) - 2):
-        a, b, c, d = p[i - 1 : i + 3]
-        for s in range(24):
-            t = s / 24
-            dense.append(
-                0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t**3)
-            )
-    dense.append(p[-2])
-    total = sum((dense[i + 1] - dense[i]).length for i in range(len(dense) - 1))
-    count = max(2, round(total / step))
-    out, acc, i = [dense[0]], 0.0, 0
-    for s in range(1, count):
-        target = total * s / count
-        while acc + (dense[i + 1] - dense[i]).length < target:
-            acc += (dense[i + 1] - dense[i]).length
-            i += 1
-        seg = (dense[i + 1] - dense[i]).length
-        out.append(dense[i].lerp(dense[i + 1], (target - acc) / seg))
-    out.append(dense[-1])
-    return out
 
 
 def nozzle_frame(origin, pitch):
