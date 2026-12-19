@@ -29,13 +29,13 @@ Walk a couple of steps forward from the gate. Kite and Jackal are on the travel 
 
 The avatar uses the Touch controllers. As described in [Godot’s OpenXR action map guide](https://docs.godotengine.org/en/stable/tutorials/xr/xr_action_map.html), the orientation of the `grip` pose varies across devices. The hands combine the position of `grip` with the orientation of `aim` in the same tracking space. When the forward pose drops out, the last relative rotation follows the controller until tracking resumes. Optical hand tracking is off.
 
-The Rill light follows its model’s `Beam_Origin` with a 23° half-angle and a 15 m falloff limit. The light and model disappear together on tracking loss or when switching props. Kestrel remains visual only. The two pickups use arcade effects with unlimited shots. Their shots damage the test zombie at Rook Fuel.
+The Rill light follows its model’s `Beam_Origin` with a 23° half-angle and a 15 m falloff limit. The light and model disappear together on tracking loss or when switching props. The two pickups use arcade effects with unlimited shots. Their shots damage the test zombie at Rook Fuel, and so does a fast swing of the Kestrel machete.
 
 ## Rook Fuel
 
 Turn around at spawn, walk through the open iron gate and take the right turn marked **Petrol 400 m**. Follow the bends to the neon price sign. The forecourt is 492 m from spawn, about 4 minutes 15 seconds at full walking speed. On the way back, turn left at the Morrow Estate sign.
 
-A test zombie shambles in from the edge of the lot while you are at the servo, one at a time. Two Jackal shots or three Kite shots drop it, and a head shot counts for more. Another one comes a few seconds after the body clears. `tools/zombie.py` retargets Quaternius's CC0 zombie walk, scratch, hits and death from `art_source/quaternius` onto `art_source/Wayfarer.glb`, and `tools/zombie_test.gd` checks the spawn, pathfinding, attack and respawn.
+A test zombie shambles in from the edge of the lot while you are at the servo, one at a time. Two Jackal shots or three Kite shots drop it, and a head shot counts for more. Another one comes a few seconds after the body clears. Its scratch takes a quarter of your health, shown as a red edge that fades as you recover; at zero the view goes black and you get up again with the zombie gone. Its voice comes from artisticdude's CC0 pack. `tools/zombie.py` retargets Quaternius's CC0 zombie walk, scratch, hits and death from `art_source/quaternius` onto `art_source/Wayfarer.glb`, and `tools/zombie_test.gd` checks the spawn, pathfinding, attack and respawn.
 
 Explore the pump islands, enter the shop and walk between the shelves to reach the stockroom. A back passage connects it to the repair bay. This first route is walkable both ways. The other roads are barricaded. There is no loot, fast travel or day timer yet.
 

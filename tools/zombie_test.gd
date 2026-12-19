@@ -47,6 +47,16 @@ func test():
         finish("Zombie never reached the player")
         return
     print("OK spawn, chase and attack")
+    var vitals = world.get_node("Walker/Origin/Head/Vitals")
+    for tick in 72 * 2:
+        await physics_frame
+        if zombie.struck:
+            break
+    await physics_frame
+    if vitals.health >= vitals.MAX:
+        fail("The scratch did not hurt the player")
+    else:
+        print("OK scratch takes the player to ", vitals.health)
     # The arcade shot ray must see the zombie's capsule.
     var space: PhysicsDirectSpaceState3D = zombie.get_world_3d().direct_space_state
     var chest: Vector3 = zombie.global_position + Vector3.UP * 1.1
@@ -68,6 +78,24 @@ func test():
         finish("No replacement zombie")
         return
     print("OK one zombie at a time, replaced after death")
+    var second = horde.zombie
+    for cut in 3:
+        second.slash(second.global_position + Vector3.UP, 40.)
+    if not second.is_dead():
+        fail("Three machete cuts did not kill the zombie")
+    else:
+        print("OK machete cuts kill it")
+    for tick in 72 * 9:
+        await physics_frame
+        if horde.zombie and horde.zombie != second:
+            break
+    vitals.hurt(500.)
+    for tick in 72 * 3:
+        await physics_frame
+    if horde.zombie or vitals.health < vitals.MAX or vitals.is_down():
+        fail("Going down did not clear the zombie and restore health")
+    else:
+        print("OK going down clears the attacker and restores health")
     finish("")
 
 func finish(message: String) -> void:

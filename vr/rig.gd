@@ -10,6 +10,12 @@ const REACH := 1.0
 const NAMES := ["kite", "jackal", "rill", "kestrel"]
 const EMPTY := -1
 const RILL := 2
+const KESTREL := 3
+# Machete blade in the hand's frame, from just past the guard to the tip.
+const BLADE_BASE := Vector3(0., 0., -.11)
+const BLADE_TIP := Vector3(0., .017, -.434)
+# The tip has to move this fast for a swing to cut.
+const SWING := 2.2
 
 class Fit:
     var offset: Transform3D
@@ -39,6 +45,8 @@ var grip_to_forward: Array[Basis] = [Basis.IDENTITY, Basis.IDENTITY]
 var active := EMPTY
 var side := 1
 var beam: SpotLight3D
+var last_tip := Vector3.INF
+var swing_cool := 0.
 var emitter: StandardMaterial3D
 
 func _ready() -> void:
@@ -158,6 +166,35 @@ func _process(delta: float) -> void:
         _track_hand(i)
     update_visuals(delta, Vector2(controllers[0].get_float("grip"), controllers[1].get_float("grip")),
         Vector2(controllers[0].get_float("trigger"), controllers[1].get_float("trigger")))
+    _slash(delta)
+
+## Cut anything on the enemy layer that the machete passes through quickly.
+func _slash(delta: float) -> void:
+    swing_cool = maxf(0., swing_cool - delta)
+    var blade := items[KESTREL - RILL]
+    if active != KESTREL or not blade.visible or delta <= 0.:
+        last_tip = Vector3.INF
+        return
+    var base := blade.global_transform * BLADE_BASE
+    var tip := blade.global_transform * BLADE_TIP
+    var was := last_tip
+    last_tip = tip
+    if was == Vector3.INF or swing_cool > 0.:
+        return
+    var speed := tip.distance_to(was) / delta
+    if speed < SWING:
+        return
+    var space := get_world_3d().direct_space_state
+    # Along the blade, then along the path the tip swept since the last frame.
+    var along := PhysicsRayQueryParameters3D.create(base, tip, Pickup.ENEMY)
+    along.hit_from_inside = true
+    for ray in [along, PhysicsRayQueryParameters3D.create(was, tip, Pickup.ENEMY)]:
+        var hit := space.intersect_ray(ray)
+        if hit and hit.collider.has_method("slash"):
+            hit.collider.slash(hit.position, clampf(18. + (speed - SWING) * 9., 18., 60.))
+            swing_cool = .35
+            _buzz(side, .9, .08)
+            return
 
 func update_visuals(delta: float, squeeze: Vector2, touch: Vector2) -> void:
     var primary := hands[side]

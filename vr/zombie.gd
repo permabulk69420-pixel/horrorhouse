@@ -1,6 +1,6 @@
 extends CharacterBody3D
 ## One shambling walker. It follows the navigation mesh towards the player's head,
-## lunges when close and takes hits from the arcade shots in pickup.gd.
+## lunges when close and takes hits from the arcade shots in pickup.gd and the machete.
 
 const Hand := preload("hand.gd")
 const ART := preload("zombie/wayfarer.glb")
@@ -15,6 +15,18 @@ const REACH := 1.
 const STRIKE_AT := .6
 const DAMAGE := [34., 70.]
 const HEAD_HEIGHT := 1.38
+const SCRATCH := 25.
+# Sorted from artisticdude's CC0 zombie pack by length and shape. See notices/artisticdude.txt.
+const VOICE := {
+    "groan": [preload("zombie/sounds/groan_1.ogg"), preload("zombie/sounds/groan_2.ogg"), preload("zombie/sounds/groan_3.ogg"),
+        preload("zombie/sounds/groan_4.ogg"), preload("zombie/sounds/groan_5.ogg"), preload("zombie/sounds/groan_6.ogg"),
+        preload("zombie/sounds/groan_7.ogg"), preload("zombie/sounds/groan_8.ogg")],
+    "attack": [preload("zombie/sounds/attack_1.ogg"), preload("zombie/sounds/attack_2.ogg"), preload("zombie/sounds/attack_3.ogg"),
+        preload("zombie/sounds/attack_4.ogg")],
+    "hurt": [preload("zombie/sounds/hurt_1.ogg"), preload("zombie/sounds/hurt_2.ogg"), preload("zombie/sounds/hurt_3.ogg"),
+        preload("zombie/sounds/hurt_4.ogg"), preload("zombie/sounds/hurt_5.ogg"), preload("zombie/sounds/hurt_6.ogg")],
+    "death": [preload("zombie/sounds/death_1.ogg"), preload("zombie/sounds/death_2.ogg")],
+}
 
 enum { WAIT, CHASE, ATTACK, STAGGER, DEAD }
 
@@ -26,6 +38,9 @@ var anim: AnimationPlayer
 var agent := NavigationAgent3D.new()
 var timer := 0.
 var struck := false
+var vitals: Node
+var voice := AudioStreamPlayer3D.new()
+var next_groan := 1.5
 var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 
 func _ready() -> void:
@@ -61,10 +76,21 @@ func _ready() -> void:
     agent.radius = .3
     agent.height = 1.7
     add_child(agent)
+    voice.position.y = 1.5
+    voice.unit_size = 4.
+    voice.max_distance = 40.
+    voice.volume_db = -2.
+    add_child(voice)
 
-func chase(player_head: Node3D, hands: Array[XRController3D]) -> void:
+func _say(kind: String) -> void:
+    voice.stream = VOICE[kind].pick_random()
+    voice.pitch_scale = randf_range(.86, 1.08)
+    voice.play()
+
+func chase(player_head: Node3D, hands: Array[XRController3D], health: Node = null) -> void:
     target = player_head
     controllers = hands
+    vitals = health
     state = CHASE
     anim.play("Shamble", .3, WALK_RATE)
 
@@ -87,6 +113,11 @@ func _physics_process(delta: float) -> void:
         velocity.y = -.1
     var flat := Vector3.ZERO
     timer += delta
+    # Groans every few seconds while it is up and about.
+    next_groan -= delta
+    if next_groan <= 0. and (state == CHASE or state == WAIT):
+        _say("groan")
+        next_groan = randf_range(2.5, 6.)
     if target and state != DEAD:
         var distance := Vector2(global_position.x - target.global_position.x, global_position.z - target.global_position.z).length()
         match state:
@@ -96,6 +127,7 @@ func _physics_process(delta: float) -> void:
                     timer = 0.
                     struck = false
                     anim.play("Attack", .15)
+                    _say("attack")
                 else:
                     agent.target_position = _goal()
                     var next := agent.get_next_path_position()
@@ -115,6 +147,8 @@ func _physics_process(delta: float) -> void:
                     if distance < REACH + .35:
                         for hand in controllers:
                             hand.trigger_haptic_pulse("haptic", 0., .9, .25, 0.)
+                        if vitals:
+                            vitals.hurt(SCRATCH)
                 if timer > anim.current_animation_length:
                     _resume()
             STAGGER:
@@ -131,21 +165,31 @@ func _resume() -> void:
 
 ## Called by pickup.gd when an arcade shot lands on the capsule.
 func shot(point: Vector3, _direction: Vector3, kind: int) -> void:
+    var head := point.y - global_position.y > HEAD_HEIGHT
+    # Head shots snap the head back. The Jackal knocks it back a step.
+    _wound(DAMAGE[kind] * (2.5 if head else 1.), "HitHead" if head else ("Knockback" if kind == 1 else "Hit"))
+
+## Called by rig.gd when the machete blade passes through the capsule fast enough.
+func slash(point: Vector3, damage: float) -> void:
+    var head := point.y - global_position.y > HEAD_HEIGHT
+    _wound(damage * (1.6 if head else 1.), "HitHead" if head else "Hit")
+
+func _wound(damage: float, clip: String) -> void:
     if state == DEAD:
         return
-    var head := point.y - global_position.y > HEAD_HEIGHT
-    health -= DAMAGE[kind] * (2.5 if head else 1.)
+    health -= damage
     if health <= 0.:
         state = DEAD
         collision_layer = 0
         timer = 0.
         anim.play("Death", .08)
+        _say("death")
         return
+    _say("hurt")
+    next_groan = randf_range(2., 4.)
     if state != ATTACK:
         state = STAGGER
         timer = 0.
-        # Head shots snap the head back. The Jackal knocks it back a step.
-        var clip := "HitHead" if head else ("Knockback" if kind == 1 else "Hit")
         anim.play(clip, .05)
         anim.seek(0., true)
 

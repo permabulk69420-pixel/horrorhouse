@@ -1,0 +1,8 @@
+The zombie groans, attack snarls, hurt and death sounds in vr/zombie/sounds are cut from
+artisticdude's Zombies Sound Pack: converted to mono, trimmed and levelled.
+
+Sounds by artisticdude
+https://opengameart.org/content/zombies-sound-pack
+
+License: CC0 1.0 Universal (CC0 1.0) Public Domain Dedication
+https://creativecommons.org/publicdomain/zero/1.0/

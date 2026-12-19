@@ -20,6 +20,7 @@
 
 [ext_resource type="AudioStream" path="res://art/verge.ogg" id="14"]
 [ext_resource type="Script" path="res://vr/horde.gd" id="15"]
+[ext_resource type="Script" path="res://vr/vitals.gd" id="16"]
 
 [sub_resource type="BoxShape3D" id="TrunkBox"]
 size = Vector3(1.3, 0.8, 0.72)
@@ -90,6 +91,9 @@ current = true
 visible = false
 position = Vector3(-0.39, 0.335, -1.2)
 script = ExtResource("10")
+
+[node name="Vitals" type="MeshInstance3D" parent="Walker/Origin/Head"]
+script = ExtResource("16")
 
 [node name="Left" type="XRController3D" parent="Walker/Origin"]
 tracker = &"left_hand"

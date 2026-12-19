@@ -13,6 +13,7 @@ const SPAWNS := [Vector3(-418., -.5, 197.), Vector3(-383., -.5, 167.), Vector3(-
 @onready var world := get_parent()
 @onready var player: CharacterBody3D = $"../Walker"
 @onready var head: Node3D = $"../Walker/Origin/Head"
+@onready var vitals: Node = $"../Walker/Origin/Head/Vitals"
 var hands: Array[XRController3D] = []
 var region: NavigationRegion3D
 var station: Node
@@ -27,6 +28,12 @@ func _ready() -> void:
     var xr := XRServer.find_interface("OpenXR")
     if xr and xr.is_initialized():
         hands = [$"../Walker/Origin/Left", $"../Walker/Origin/Right"]
+    vitals.down.connect(_knocked_out)
+
+## The view is black: clear the attacker and give the player a head start.
+func _knocked_out() -> void:
+    _clear()
+    wait = 10.
 
 func _bake(area: Node) -> void:
     station = area
@@ -82,7 +89,7 @@ func _spawn() -> void:
     add_child(zombie)
     zombie.global_position = choices.pick_random()
     zombie.look_at(Vector3(from.x, zombie.global_position.y, from.z))
-    zombie.chase(head, hands)
+    zombie.chase(head, hands, vitals)
     wait = RESPAWN
 
 func _clear() -> void:
