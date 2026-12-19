@@ -13,6 +13,7 @@ const SHIFT := preload("audio/shift.wav")
 const LOCK := preload("audio/lock.wav")
 const PROPS := 4
 const WORLD := 1
+const ENEMY := 16
 const CYCLE_TIME := .39
 
 @export_enum("Kite", "Jackal") var kind := 0
@@ -193,7 +194,7 @@ func activate() -> bool:
     # between the hand and the effect marker so it can't skip a nearby wall.
     var start := fx.global_position
     var end := start - global_basis.z*45.
-    var ray := PhysicsRayQueryParameters3D.create(global_position, start, WORLD | PROPS)
+    var ray := PhysicsRayQueryParameters3D.create(global_position, start, WORLD | PROPS | ENEMY)
     var space := get_world_3d().direct_space_state
     var hit := space.intersect_ray(ray)
     if hit:
@@ -206,5 +207,7 @@ func activate() -> bool:
         end = hit.position
         if hit.collider is RigidBody3D:
             hit.collider.apply_central_impulse(-global_basis.z * .52)
+        elif hit.collider.has_method("shot"):
+            hit.collider.shot(hit.position, -global_basis.z, kind)
     pulse.play(kind, start, end, hit.get("normal", Vector3.ZERO))
     return true

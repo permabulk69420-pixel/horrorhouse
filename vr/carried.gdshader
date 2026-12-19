@@ -11,6 +11,8 @@ uniform sampler2D finish_map : filter_linear_mipmap, repeat_disable;
 uniform bool skin;
 uniform bool pickup;
 uniform bool has_relief;
+// Multiply the paint by the vertex colours, for models that keep their palette there.
+uniform bool tinted;
 varying vec3 ambient;
 varying vec3 gradient_x;
 varying vec3 gradient_y;
@@ -60,6 +62,9 @@ vec3 directional(vec3 n) {
 
 void fragment() {
     vec3 color = texture(paint, UV).rgb;
+    if (tinted) {
+        color *= COLOR.rgb;
+    }
     vec3 finish = texture(finish_map, UV).rgb;
     float roughness = skin ? finish.r : finish.g;
     float metal = skin ? 0. : finish.b;
