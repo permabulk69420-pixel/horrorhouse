@@ -46,7 +46,7 @@ def import_station():
                 g.lamp(p, power, reach, (r, b, c), 0.162, glow, down)
             for m, pts, col, uv, n, density, casts in batch["faces"]:
                 with g.local(casts=casts):
-                    g.face(m, pts, col, uv, [n] * len(pts), density)
+                    g.face(m, pts, col, uv, n if isinstance(n[0], list) else [n] * len(pts), density)
 
 
 def ground(tex, x, z, w, d, tint=g.white, h=0, density=0.4):

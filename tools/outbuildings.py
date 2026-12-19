@@ -31,7 +31,7 @@ def place(key, x=0, y=0, z=0, yaw=0):
             g.lamp(p, power, radius, (1, 0.463, 0.181), 0.178, 1.13, 0.21)
         for mat, pts, tint, uv, n, density, casts in batch["faces"]:
             with g.local(casts=casts):
-                g.face(mat, pts, tint, uv, [n] * len(pts), density)
+                g.face(mat, pts, tint, uv, n if isinstance(n[0], list) else [n] * len(pts), density)
 
 
 def scatter_straw(x, y, z, w, d):

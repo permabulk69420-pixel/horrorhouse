@@ -10,6 +10,7 @@ from mathutils import Vector, Matrix
 sys.path.insert(0, str(Path.cwd() / "tools"))
 from blendkit import section, frame, part, block, beam, roundbar, ring, object_at, solid, save
 from brands import rect
+from dispenser import build, place
 
 r = Random(428)
 u = r.uniform
@@ -138,59 +139,8 @@ def bollard(x, z):
     solid((x, 0.536, z), (0.181, 1.072, 0.181))
 
 
-def dispenser():
-    box(metal, 0, 0.088, 0, 1.155, 0.176, 0.606, "Toe", 0.038)
-    box(red, 0, 0.61, 0, 1.082, 1.026, 0.533, "Enamel pump", 0.051, 0.98, True)
-    box(cream, 0, 1.45, 0, 1.179, 0.749, 0.604, "Head unit", 0.072, 0.96, True)
-    box(dark, 0, 1.449, 0, 1.074, 0.644, 0.638, "Display surround", 0.038)
-    box(cream, 0, 1.896, 0, 1.31, 0.166, 0.704, "Crown", 0.048)
-    box(red, 0, 1.947, 0, 1.322, 0.089, 0.716, "Band", 0.026)
-    for s in [-1, 1]:
-        with frame(a=pi if s < 0 else 0):
-            label("pump", 0, 0.648, 0.272, 0.909, 0.66)
-            label("octane", -0.14, 1.505, 0.323, 0.578, 0.346, "electric", tint=(0.651, 0.812, 0.615))
-            label("pay", 0.331, 1.501, 0.325, 0.262, 0.347, "electric")
-            for j, spec in enumerate([yellow, blue, red]):
-                box(spec, -0.339 + j * 0.188, 1.226, 0.341, 0.147, 0.078, 0.04, "Select", 0.012)
-            box(black, 0.324, 1.192, 0.349, 0.268, 0.062, 0.08, "Receipt slot", 0.007)
-            box(metal, 0, 0.227, 0.282, 0.853, 0.03, 0.017, "Seam")
-            for i in range(7):
-                box(black, 0.546, 0.613 + i * 0.052, 0, 0.012, 0.024, 0.279, "Louvre")
-    for s in [-1, 1]:
-        # Identical sculpted hose loops on both sides with opposite fittings.
-        q = [
-            (0.539, 1.79),
-            (0.691, 1.79),
-            (0.781, 1.741),
-            (0.818, 1.646),
-            (0.846, 1.327),
-            (0.868, 0.89),
-            (0.88, 0.404),
-            (0.856, 0.248),
-            (0.783, 0.18),
-            (0.705, 0.175),
-            (0.638, 0.242),
-            (0.616, 0.344),
-            (0.646, 0.634),
-            (0.687, 0.91),
-        ]
-        conduit([(s * x, y, 0.083 * s) for x, y in q], 0.028)
-        box(black, s * 0.553, 1.138, 0.084 * s, 0.148, 0.435, 0.187, "Cradle", 0.029)
-        t = blue if s == 1 else yellow
-        beam((s * 0.677, 0.847, 0.087 * s), (s * 0.764, 1.128, 0.087 * s), 0.084, 0.094, t, "Handle", 0.018)
-        beam(
-            (s * 0.755, 1.101, 0.087 * s),
-            (s * 0.573, 1.286, 0.087 * s),
-            0.107,
-            0.123,
-            t,
-            "Hose head",
-            0.038,
-        )
-        line((s * 0.641, 1.234, 0.087 * s), (s * 0.783, 1.333, 0.087 * s), 0.026, chrome)
-        line((s * 0.778, 1.328, 0.087 * s), (s * 0.903, 1.342, 0.087 * s), 0.026, chrome)
-
-
+# The editable dispenser stands behind the yard. The islands instance it.
+pump = build()
 section("Forecourt")
 pylon()
 with frame(-1.5, 0, 8.4):
@@ -239,7 +189,7 @@ with frame(-1.5, 0, 8.4):
                     label("number" if i else "wing", 0, 0, 0, 0.69, 0.688 if i else 0.355, "electric")
                 box(blue, 0.376 * s, 2.18, 0, 0.063, 0.761, 0.479, "Service panel", 0.026)
                 with frame(0, 0.124, s * 2.513, pi * 0.5):
-                    dispenser()
+                    place(pump)
             for x0 in [-0.679, 0.679]:
                 box(yellow, x0, 0.127, 0, 0.083, 0.011, 8.47, "Safety paint")
     for x, z, on in [

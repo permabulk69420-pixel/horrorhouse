@@ -101,6 +101,7 @@ Save edits to the Blender file and run `bash tools/bake.sh` to rebuild the estat
 Open [Rook.blend](art_source/Rook.blend) in Blender 4.3 with its linked textures in `../art`. Save collection edits there and run `bash tools/bake.sh` to rebuild all four scenes. Running `tools/rook.py` in Blender recreates the original source and overwrites manual edits.
 
 - `tools/blendkit.py` contains the modelling helpers shared with the barn. `tools/export_carriage.py` exports the evaluated collections. `tools/roads.py` places the station and builds the road, cuttings, verges and lighting.
+- `tools/dispenser.py` builds the fuel dispenser as one **Dispenser** collection, which stands behind the yard in Rook.blend. The four pumps on the islands are instances of it, so an edit to that collection changes all four. The exporter expands collection instances and keeps Blender's split normals on smooth-shaded faces.
 - `tools/brands.py` draws the fictional branding, fuel prices, displays, packaging and road signs onto a shared 2K atlas. It uses Pillow, NumPy and DejaVu fonts. `tools/sound.py` synthesizes the roadside wind and electrical hum.
 - `tools/textures.py` processes CC0 [Poly Haven](https://polyhaven.com/textures) scans for asphalt, concrete, blockwork, corrugated roofing, metal siding, rock and shutters. The source IDs are `asphalt_02`, `cracked_concrete_02`, `concrete_block_wall`, `worn_corrugated_iron`, `rusty_metal_sheet`, `rock_face_04` and `rusty_metal_shutter`.
 

@@ -36,6 +36,18 @@ tiles = dict(
 )
 for i in range(12):
     tiles[f"pack{i}"] = (i % 6 * 2 + 4, 12 + i // 6 * 2, 2, 2) if i < 6 else (8 + (i - 6), 14, 1, 2)
+# Dispenser price strip, grade buttons and safety decal. Painted last so the
+# other tiles keep their grain.
+tiles["grades"] = (14, 14, 2, 2)
+grade_parts = dict(ppu=(0, 0, 1, 0.17), b91=(0.02, 0.19, 0.32, 0.4), b95=(0.35, 0.19, 0.65, 0.4))
+grade_parts.update(bdsl=(0.68, 0.19, 0.98, 0.4), safety=(0, 0.43, 1, 1))
+
+
+def part_rect(key):
+    """UV rectangle of one region inside the grades tile, inset by two pixels."""
+    x, y = 14 * 128, 14 * 128
+    a, b, c, d = grade_parts[key]
+    return ((x + a * 256 + 2) / 2048, (y + b * 256 + 2) / 2048, (x + c * 256 - 2) / 2048, (y + d * 256 - 2) / 2048)
 
 
 def rect(name):
@@ -271,6 +283,49 @@ def paint():
             for j in range(6):
                 box(0.083, 0.236 + j * 0.076, 0.807 if j % 2 else 0.705, 0.25 + j * 0.076, cream)
             word("TOTAL    $19.25", 0.076, 0.774, 0.803, 0.102, yellow, "mono")
+        elif name == "grades":
+
+            def centred(s, cx, top, hh, color, style="bold"):
+                # Natural proportions for the narrow lettering in this tile.
+                ww = len(s) * hh * 0.74
+                word(s, cx - ww / 2, top, ww, hh, color, style)
+
+            # Unit prices in three small LCD windows.
+            for i, value in enumerate(["179.9", "189.9", "164.9"]):
+                o = i * 0.333
+                box(o + 0.012, 0.014, o + 0.321, 0.156, "#aac1ac")
+                centred(value, o + 0.167, 0.048, 0.072, ink, "mono")
+            # Printed button caps.
+            for key, fill, ink_c, txt in [
+                ("b91", yellow, ink, "91"),
+                ("b95", "#2b86b5", cream, "95"),
+                ("bdsl", red, cream, "DSL"),
+            ]:
+                a, b, c, e = grade_parts[key]
+                d.rounded_rectangle((a * w, b * h, c * w, e * h), radius=10, fill=fill)
+                centred(txt, (a + c) / 2, b + 0.05, e - b - 0.1, ink_c)
+            # Forecourt safety sticker with three prohibition signs.
+            box(0, 0.43, 1, 1, cream)
+            d.rectangle((3, 0.43 * h + 3, w - 4, h - 4), outline=red, width=5)
+            for i, (top, bottom) in enumerate([("NO", "SMOKING"), ("ENGINE", "OFF"), ("NO", "PHONES")]):
+                cx, cy, r = (0.18 + i * 0.32) * w, 0.62 * h, 0.115 * w
+                if i == 0:
+                    d.rectangle((cx - r * 0.7, cy - r * 0.12, cx + r * 0.45, cy + r * 0.12), fill=ink)
+                    d.rectangle((cx + r * 0.45, cy - r * 0.12, cx + r * 0.68, cy + r * 0.12), fill="#e07a2a")
+                elif i == 1:
+                    d.rounded_rectangle((cx - r * 0.72, cy - r * 0.05, cx + r * 0.72, cy + r * 0.32), radius=4, fill=ink)
+                    roof = [(-0.42, -0.05), (-0.25, -0.38), (0.3, -0.38), (0.48, -0.05)]
+                    d.polygon([(cx + a * r, cy + b * r) for a, b in roof], fill=ink)
+                    for s in (-1, 1):
+                        x0 = cx + s * r * 0.42
+                        d.ellipse((x0 - r * 0.17, cy + r * 0.2, x0 + r * 0.17, cy + r * 0.54), fill=ink)
+                else:
+                    d.rounded_rectangle((cx - r * 0.3, cy - r * 0.6, cx + r * 0.3, cy + r * 0.6), radius=5, fill=ink)
+                    d.rectangle((cx - r * 0.2, cy - r * 0.42, cx + r * 0.2, cy + r * 0.2), fill=cream)
+                d.ellipse((cx - r, cy - r, cx + r, cy + r), outline=red, width=7)
+                d.line((cx - r * 0.7, cy - r * 0.7, cx + r * 0.7, cy + r * 0.7), fill=red, width=7)
+                centred(top, cx / w, 0.8, 0.055, ink)
+                centred(bottom, cx / w, 0.885, 0.055, ink)
         elif name.startswith("pack"):
             j = int(name[4:])
             c = [red, teal, "#313968", "#57913e", "#b23359", "#e28527"][j % 6]
