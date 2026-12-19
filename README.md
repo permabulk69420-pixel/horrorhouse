@@ -35,7 +35,7 @@ The Rill light follows its model’s `Beam_Origin` with a 23° half-angle and a 
 
 Turn around at spawn, walk through the open iron gate and take the right turn marked **Petrol 400 m**. Follow the bends to the neon price sign. The forecourt is 492 m from spawn, about 4 minutes 15 seconds at full walking speed. On the way back, turn left at the Morrow Estate sign.
 
-A test zombie shambles in from the edge of the lot while you are at the servo, one at a time. Two Jackal shots or three Kite shots drop it, and a head shot counts for more. Another one comes a few seconds after the body clears. `tools/zombie.py` adds its walk, attack, hit and death to `art_source/Wayfarer.glb`, and `tools/zombie_test.gd` checks the spawn, pathfinding, attack and respawn.
+A test zombie shambles in from the edge of the lot while you are at the servo, one at a time. Two Jackal shots or three Kite shots drop it, and a head shot counts for more. Another one comes a few seconds after the body clears. `tools/zombie.py` retargets Quaternius's CC0 zombie walk, scratch, hits and death from `art_source/quaternius` onto `art_source/Wayfarer.glb`, and `tools/zombie_test.gd` checks the spawn, pathfinding, attack and respawn.
 
 Explore the pump islands, enter the shop and walk between the shelves to reach the stockroom. A back passage connects it to the repair bay. This first route is walkable both ways. The other roads are barricaded. There is no loot, fast travel or day timer yet.
 

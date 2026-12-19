@@ -6,10 +6,13 @@ const Hand := preload("hand.gd")
 const ART := preload("zombie/wayfarer.glb")
 const WORLD := 1
 const ENEMY := 16
-const SPEED := .72
+# The walk's planted feet slide at .96 m/s. It plays at 85% for a slower shamble.
+const WALK_RATE := .85
+const SPEED := .96 * WALK_RATE
 const TURN := 2.6
-const REACH := 1.05
-const STRIKE_AT := .56
+const REACH := 1.
+# The scratch is furthest forward 0.6 s in, about 0.7 m ahead.
+const STRIKE_AT := .6
 const DAMAGE := [34., 70.]
 const HEAD_HEIGHT := 1.38
 
@@ -63,7 +66,7 @@ func chase(player_head: Node3D, hands: Array[XRController3D]) -> void:
     target = player_head
     controllers = hands
     state = CHASE
-    anim.play("Shamble", .3)
+    anim.play("Shamble", .3, WALK_RATE)
 
 func _goal() -> Vector3:
     var p := target.global_position
@@ -115,7 +118,7 @@ func _physics_process(delta: float) -> void:
                 if timer > anim.current_animation_length:
                     _resume()
             STAGGER:
-                if timer > .5:
+                if timer > anim.current_animation_length:
                     _resume()
     velocity.x = flat.x
     velocity.z = flat.z
@@ -124,7 +127,7 @@ func _physics_process(delta: float) -> void:
 func _resume() -> void:
     state = CHASE
     timer = 0.
-    anim.play("Shamble", .25)
+    anim.play("Shamble", .25, WALK_RATE)
 
 ## Called by pickup.gd when an arcade shot lands on the capsule.
 func shot(point: Vector3, _direction: Vector3, kind: int) -> void:
@@ -141,7 +144,9 @@ func shot(point: Vector3, _direction: Vector3, kind: int) -> void:
     if state != ATTACK:
         state = STAGGER
         timer = 0.
-        anim.play("Hit", .05)
+        # Head shots snap the head back. The Jackal knocks it back a step.
+        var clip := "HitHead" if head else ("Knockback" if kind == 1 else "Hit")
+        anim.play(clip, .05)
         anim.seek(0., true)
 
 func is_dead() -> bool:

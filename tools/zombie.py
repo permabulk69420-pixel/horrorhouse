@@ -1,239 +1,154 @@
-"""Add a shamble, attack, hit and death to the Wayfarer zombie and export it for Godot.
+"""Retarget Quaternius's CC0 zombie, hit and death clips onto the Wayfarer zombie and export it.
 
 blender -b --factory-startup -P tools/zombie.py
 
-Reads art_source/Wayfarer.glb (rigged, with an idle) and writes vr/zombie/wayfarer.glb.
-Poses are written as rotations in armature space relative to each bone's rest, with the
-parent at rest, so the numbers read as "bend the knee 40 degrees" rather than bone rolls.
-Blender axes: the character faces -Y, its left side is +X and Z is up.
+Reads art_source/Wayfarer.glb and the trimmed clip files in art_source/quaternius, and writes
+vr/zombie/wayfarer.glb. The clips come from a T-posed rig and the Wayfarer stands in an A-pose,
+so each bone follows the source bone's direction measured from a reference pose in which the
+source has been turned to match the Wayfarer's rest. Copying rotations alone would push the
+arms into the body.
 """
 
-from math import cos, pi, radians, sin
 from pathlib import Path
 
 import bpy
-from mathutils import Quaternion, Vector
 
 FPS = 30
-X, Y, Z = Vector((1, 0, 0)), Vector((0, 1, 0)), Vector((0, 0, 1))
 root = Path.cwd()
+# Game clip, source file, source action.
+CLIPS = [
+    ("Idle", "UAL2_zombie.glb", "Zombie_Idle_Loop"),
+    ("Shamble", "UAL2_zombie.glb", "Zombie_Walk_Fwd_Loop"),
+    ("Attack", "UAL2_zombie.glb", "Zombie_Scratch"),
+    ("Knockback", "UAL2_zombie.glb", "Hit_Knockback"),
+    ("Hit", "UAL1_hits.glb", "Hit_Chest"),
+    ("HitHead", "UAL1_hits.glb", "Hit_Head"),
+    ("Death", "UAL1_hits.glb", "Death01"),
+]
 
-
-def rot(axis, degrees):
-    return Quaternion(axis, radians(degrees))
-
-
-def smooth(s):
-    s = min(1.0, max(0.0, s))
-    return s * s * (3 - 2 * s)
-
+# The first library uses Rigify deform names. The second matches the Wayfarer's Unreal-style names.
+RIGIFY = {"root": "root", "pelvis": "DEF-hips", "spine_01": "DEF-spine.001", "spine_02": "DEF-spine.002",
+          "spine_03": "DEF-spine.003", "neck_01": "DEF-neck", "head": "DEF-head"}
+for side, s in (("l", "L"), ("r", "R")):
+    RIGIFY.update({f"clavicle_{side}": f"DEF-shoulder.{s}", f"upperarm_{side}": f"DEF-upper_arm.{s}",
+                   f"lowerarm_{side}": f"DEF-forearm.{s}", f"hand_{side}": f"DEF-hand.{s}",
+                   f"thigh_{side}": f"DEF-thigh.{s}", f"calf_{side}": f"DEF-shin.{s}",
+                   f"foot_{side}": f"DEF-foot.{s}", f"ball_{side}": f"DEF-toe.{s}"})
+    for i in (1, 2, 3):
+        RIGIFY[f"thumb_0{i}_{side}"] = f"DEF-thumb.0{i}.{s}"
+        for finger in ("index", "middle", "pinky", "ring"):
+            RIGIFY[f"{finger}_0{i}_{side}"] = f"DEF-f_{finger}.0{i}.{s}"
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
-bpy.ops.import_scene.gltf(filepath=str(root / "art_source" / "Wayfarer.glb"))
-for ob in list(bpy.data.objects):
-    if ob.type == "MESH" and len(ob.data.vertices) < 100:
-        # The importer's bone display shape.
-        bpy.data.objects.remove(ob)
-arm = next(o for o in bpy.data.objects if o.type == "ARMATURE")
-bones = arm.data.bones
+bpy.context.scene.render.fps = FPS
+
+
+def load(path):
+    before = set(bpy.data.objects)
+    bpy.ops.import_scene.gltf(filepath=str(path))
+    new = [o for o in bpy.data.objects if o not in before]
+    arm = next(o for o in new if o.type == "ARMATURE")
+    for ob in new:
+        if ob.type == "MESH" and len(ob.data.vertices) < 100:
+            # The importer's bone display shape.
+            bpy.data.objects.remove(ob)
+    if arm.animation_data:
+        for track in list(arm.animation_data.nla_tracks):
+            arm.animation_data.nla_tracks.remove(track)
+    return arm
+
+
+target = load(root / "art_source" / "Wayfarer.glb")
+# The supplied idle is replaced by the library's zombie idle.
+for action in list(bpy.data.actions):
+    bpy.data.actions.remove(action)
+sources = {}
+for _, file, _ in CLIPS:
+    if file not in sources:
+        before = set(bpy.data.actions)
+        sources[file] = (load(root / "art_source" / "quaternius" / file), [a for a in bpy.data.actions if a not in before])
+
+bones = target.data.bones
+order = sorted(bones, key=lambda b: len(b.parent_recursive))
 rest = {b.name: b.matrix_local.to_quaternion() for b in bones}
 
 
-def direction(name):
-    b = bones[name]
-    return (b.tail_local - b.head_local).normalized()
+def direction(bone):
+    return (bone.tail_local - bone.head_local).normalized()
 
 
-# Hands and fingers keep the idle's claw.
-idle = arm.animation_data.action
-idle.name = "Idle"
-# The importer wraps the idle in an NLA track under its old name. Export actions by name.
-for track in list(arm.animation_data.nla_tracks):
-    arm.animation_data.nla_tracks.remove(track)
-bpy.context.scene.frame_set(0)
-claw = {pb.name: pb.rotation_quaternion.copy() for pb in arm.pose.bones if "hand" in pb.name or pb.name.split("_")[0] in
-        ("index", "middle", "pinky", "ring", "thumb")}
-
-
-class Aim:
-    """Point a bone along a direction in armature space, whatever its parents do."""
-
-    def __init__(self, *target):
-        self.target = Vector(target).normalized()
-
-
-def arms(left_upper, left_lower, right_upper, right_lower):
-    return dict(upperarm_l=Aim(*left_upper), lowerarm_l=Aim(*left_lower),
-                upperarm_r=Aim(*right_upper), lowerarm_r=Aim(*right_lower))
-
-
-order = sorted(bones, key=lambda b: len(b.parent_recursive))
-
-
-def resolve(pose):
-    """Turn a pose into rotations relative to each parent at rest. Aims follow the chain."""
-    out, chain = {}, {}
-    for b in order:
-        parent = chain.get(b.parent.name, Quaternion()) if b.parent else Quaternion()
-        value = pose.get(b.name)
-        if isinstance(value, Aim):
-            value = direction(b.name).rotation_difference(parent.inverted() @ value.target)
-        if value is not None:
-            out[b.name] = value
-        chain[b.name] = parent @ (value or Quaternion())
-    for key, value in pose.items():
-        if key.endswith("@"):
-            out[key] = value
-    return out
-
-
-def leg(side, thigh, knee, ankle=0.0, splay=0.0):
-    """Thigh forward, knee bent back, foot kept level unless ankle is given."""
-    s = 1 if side == "l" else -1
-    return {
-        f"thigh_{side}": rot(Z, splay * s) @ rot(X, -thigh),
-        f"calf_{side}": rot(X, knee),
-        f"foot_{side}": rot(X, thigh - knee + ankle),
-    }
-
-
-def shamble(t):
-    """One 1.6 s cycle. The left leg walks, the right one drags with the toe down."""
-    a = 2 * pi * t
-    p = {}
-    pl, pr = t % 1, (t + 0.5) % 1
-    swing = lambda q: sin(pi * (q - 0.5) / 0.5) if q > 0.5 else 0.0
-    p.update(leg("l", 6 + 24 * cos(2 * pi * pl), 6 + 44 * swing(pl)))
-    p.update(leg("r", 2 + 14 * cos(2 * pi * pr), 8 + 16 * swing(pr), ankle=-16, splay=12))
-    p["pelvis"] = rot(Z, 7 * cos(a)) @ rot(Y, 4 * sin(a))
-    p["pelvis@"] = Vector((0.035 * sin(a), 0.0, -0.05 + 0.022 * abs(sin(a))))
-    p["spine_01"] = rot(X, 10) @ rot(Z, -3 * cos(a))
-    p["spine_02"] = rot(X, 9) @ rot(Y, -3 * sin(a)) @ rot(Z, -2 * cos(a))
-    p["spine_03"] = rot(X, 8)
-    p["neck_01"] = rot(X, 10)
-    p["head"] = rot(Y, -20 + 3 * sin(a)) @ rot(X, 6 + 5 * sin(2 * a))
-    p["clavicle_l"] = rot(X, 8)
-    p.update(arms((0.22, -0.9, -0.3 + 0.05 * sin(2 * a)), (0.1, -0.94, -0.26 + 0.05 * sin(2 * a)),
-                  (-0.26, -0.24 * cos(a), -0.94), (-0.14, -0.4 - 0.24 * cos(a), -0.9)))
-    return p
-
-
-def blend(a, b, s):
-    a, b = resolve(a), resolve(b)
+def pairs(source):
+    """Target bone -> source bone, and each pair's offset from the matched reference pose."""
+    names = {b.name.lower(): b.name for b in source.data.bones}
+    rigify = "DEF-hips" in source.data.bones
     out = {}
-    for key in a.keys() | b.keys():
-        x, y = a.get(key), b.get(key)
-        if key.endswith("@"):
-            out[key] = (x if x is not None else Vector()).lerp(y if y is not None else Vector(), s)
-        else:
-            out[key] = (x or Quaternion()).slerp(y or Quaternion(), s)
+    for b in bones:
+        key = b.name.lower()
+        src = RIGIFY.get(key) if rigify else names.get(key)
+        if not src:
+            continue
+        sb = source.data.bones[src]
+        reference = direction(sb).rotation_difference(direction(b)) @ sb.matrix_local.to_quaternion()
+        out[b.name] = (src, reference.inverted() @ rest[b.name])
     return out
 
 
-def keyed(poses, t):
-    """Interpolate a list of (time, pose) with eased blends."""
-    for (t0, a), (t1, b) in zip(poses, poses[1:]):
-        if t <= t1:
-            return blend(a, b, smooth((t - t0) / (t1 - t0)))
-    return resolve(poses[-1][1])
-
-
-stance = shamble(0.0)
-
-
-def attack():
-    windup = dict(stance)
-    windup.update(leg("l", 10, 14))
-    windup.update(leg("r", -4, 10))
-    windup.update(spine_01=rot(X, 0), spine_02=rot(X, -4), spine_03=rot(X, -4), neck_01=rot(X, -6), head=rot(Y, -12) @ rot(X, -10))
-    windup.update(arms((0.3, -0.55, 0.75), (0.15, -0.8, 0.55), (-0.3, -0.55, 0.75), (-0.15, -0.8, 0.55)))
-    windup["pelvis@"] = Vector((0, 0.04, -0.04))
-    strike = dict(stance)
-    strike.update(leg("l", 32, 34))
-    strike.update(leg("r", -14, 12, ankle=-10))
-    strike.update(spine_01=rot(X, 16), spine_02=rot(X, 14), spine_03=rot(X, 10), neck_01=rot(X, 6), head=rot(Y, -8) @ rot(X, 4))
-    strike.update(arms((0.15, -0.95, -0.2), (0.05, -0.9, -0.42), (-0.15, -0.95, -0.2), (-0.05, -0.9, -0.42)))
-    strike["pelvis@"] = Vector((0, -0.12, -0.09))
-    strike["pelvis"] = Quaternion()
-    return [(0.0, stance), (0.38, windup), (0.56, strike), (0.78, strike), (1.2, stance)], 1.2
-
-
-def hit():
-    jolt = dict(stance)
-    jolt.update(spine_01=rot(X, -6), spine_02=rot(X, -10), spine_03=rot(X, -8), neck_01=rot(X, -12), head=rot(Y, -30) @ rot(X, -16))
-    jolt.update(arms((0.7, -0.15, -0.65), (0.5, -0.5, -0.7), (-0.7, -0.2, -0.65), (-0.5, -0.55, -0.68)))
-    jolt["pelvis@"] = Vector((0, 0.07, -0.06))
-    return [(0.0, stance), (0.12, jolt), (0.5, stance)], 0.5
-
-
-def death():
-    jolt = hit()[0][1][1]
-    buckle = dict(stance)
-    buckle.update(leg("l", 46, 92))
-    buckle.update(leg("r", 38, 84, ankle=-10))
-    buckle.update(spine_01=rot(X, 18), spine_02=rot(X, 16), spine_03=rot(X, 10), neck_01=rot(X, 12), head=rot(Y, -34) @ rot(X, 10))
-    buckle.update(arms((0.35, -0.3, -0.88), (0.25, -0.5, -0.83), (-0.35, -0.3, -0.88), (-0.25, -0.5, -0.83)))
-    buckle["pelvis@"] = Vector((0, -0.05, -0.34))
-    buckle["pelvis"] = Quaternion()
-    fall = dict(buckle)
-    fall["Root"] = rot(X, 58)
-    fall["Root@"] = Vector((0, -0.18, 0.05))
-    fall.update(leg("l", 20, 40))
-    fall.update(leg("r", 14, 34, ankle=-10))
-    fall.update(arms((0.35, -0.8, -0.5), (0.3, -0.75, -0.6), (-0.35, -0.8, -0.5), (-0.3, -0.75, -0.6)))
-    down = dict(fall)
-    down["Root"] = rot(X, 90)
-    down["Root@"] = Vector((0, -0.3, 0.13))
-    down["pelvis@"] = Vector((0, -0.02, -0.33))
-    down.update(leg("l", 6, 14, ankle=30))
-    down.update(leg("r", 2, 10, ankle=30, splay=16))
-    down.update(spine_01=rot(X, 2), spine_02=rot(X, 0), spine_03=rot(X, 0), neck_01=rot(X, -10), head=rot(Y, -70))
-    down.update(arms((0.9, -0.3, -0.05), (0.6, -0.78, -0.06), (-0.15, -0.98, -0.05), (-0.4, -0.9, -0.06)))
-    settle = dict(down)
-    settle["Root@"] = Vector((0, -0.3, 0.125))
-    return [(0.0, stance), (0.15, jolt), (0.55, buckle), (1.05, fall), (1.38, down), (1.6, settle), (1.8, settle)], 1.8
-
-
-def bake(name, sample, length, loop):
-    action = bpy.data.actions.new(name)
-    action.use_fake_user = True
-    arm.animation_data.action = action
-    frames = round(length * FPS)
+def bake(name, source, action, mapping):
+    source.animation_data.action = action
+    start, end = (round(f) for f in action.frame_range)
+    pelvis = next(t for t in mapping if t.lower() == "pelvis")
+    src_pelvis = source.pose.bones[mapping[pelvis][0]]
+    rest_height = source.data.bones[mapping[pelvis][0]].head_local.copy()
+    scale = bones[pelvis].head_local.z / rest_height.z
+    clip = bpy.data.actions.new(name)
+    clip.use_fake_user = True
+    target.animation_data_create()
+    target.animation_data.action = clip
     last = {}
-    for f in range(frames + 1):
-        t = f / frames if loop else f / FPS
-        pose = sample(t)
-        for pb in arm.pose.bones:
-            pb.rotation_mode = "QUATERNION"
-            r = rest[pb.name]
-            if pb.name in pose:
-                q = r.inverted() @ pose[pb.name] @ r
-            elif pb.name in claw:
-                q = claw[pb.name]
+    for f in range(start, end + 1):
+        bpy.context.scene.frame_set(f)
+        pose = {}
+        for b in order:
+            if b.name in mapping:
+                src, offset = mapping[b.name]
+                pose[b.name] = source.pose.bones[src].matrix.to_quaternion() @ offset
+            elif b.parent:
+                pose[b.name] = pose[b.parent.name] @ rest[b.parent.name].inverted() @ rest[b.name]
             else:
-                q = Quaternion()
-            if pb.name in last and last[pb.name].dot(q) < 0:
+                pose[b.name] = rest[b.name]
+        for b in order:
+            pb = target.pose.bones[b.name]
+            pb.rotation_mode = "QUATERNION"
+            if b.parent:
+                q = rest[b.name].inverted() @ rest[b.parent.name] @ pose[b.parent.name].inverted() @ pose[b.name]
+            else:
+                q = rest[b.name].inverted() @ pose[b.name]
+            if b.name in last and last[b.name].dot(q) < 0:
                 q = -q
-            last[pb.name] = q
+            last[b.name] = q
             pb.rotation_quaternion = q
-            pb.keyframe_insert("rotation_quaternion", frame=f)
-            offset = pose.get(pb.name + "@")
-            pb.location = r.inverted() @ offset if offset is not None else Vector()
-            if pb.name in ("pelvis", "Root"):
-                pb.keyframe_insert("location", frame=f)
-    for fc in action.fcurves:
+            pb.keyframe_insert("rotation_quaternion", frame=f - start)
+        # Hip travel, scaled by leg length, in the pelvis's rest frame.
+        pb = target.pose.bones[pelvis]
+        pb.location = rest[pelvis].inverted() @ ((src_pelvis.head - rest_height) * scale)
+        pb.keyframe_insert("location", frame=f - start)
+    for fc in clip.fcurves:
         for k in fc.keyframe_points:
             k.interpolation = "LINEAR"
-    return action
+    print(f"{name}: {action.name} {(end - start) / FPS:.2f} s")
 
 
-bake("Shamble", lambda t: resolve(shamble(t)), 1.6, True)
-for name, build in (("Attack", attack), ("Hit", hit), ("Death", death)):
-    poses, length = build()
-    bake(name, lambda t, p=poses: keyed(p, t), length, False)
-arm.animation_data.action = idle
-bpy.context.scene.render.fps = FPS
+for name, file, action_name in CLIPS:
+    source, actions = sources[file]
+    action = next(a for a in actions if a.name.startswith(action_name))
+    bake(name, source, action, pairs(source))
 
+# Only the Wayfarer and its new clips are exported.
+for source, actions in sources.values():
+    for action in actions:
+        bpy.data.actions.remove(action)
+    bpy.data.objects.remove(source)
+target.animation_data.action = bpy.data.actions["Idle"]
 out = root / "vr" / "zombie" / "wayfarer.glb"
 out.parent.mkdir(parents=True, exist_ok=True)
 bpy.ops.export_scene.gltf(
@@ -246,4 +161,4 @@ bpy.ops.export_scene.gltf(
     export_vertex_color="ACTIVE",
     export_yup=True,
 )
-print("wrote", out, [a.name for a in bpy.data.actions])
+print("wrote", out, sorted(a.name for a in bpy.data.actions))
