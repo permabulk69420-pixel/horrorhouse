@@ -15,13 +15,24 @@ void vertex() {
 void fragment(){
     vec3 lighting = mix(vec3(1.0), texture(irradiance, UV2).rgb * 3.35526, COLOR.a);
     vec3 base = COLOR.rgb * 3.0 * gain;
-    vec3 tex = texture(surface, UV).rgb;
+    // Small details are lit per vertex. Folded strips such as the stair runner's noses can
+    // be a pixel tall at a distance yet still pick a sharp mip, so their pattern flickers.
+    // Blur those textures a little with distance. Lightmapped surfaces stay sharp.
+    float detail_blur = (1. - COLOR.a) * clamp((length(VERTEX) - 2.5) * .35, 0., 1.6);
+    vec3 tex = texture(surface, UV, detail_blur).rgb;
     vec3 col = base * lighting * tex;
     vec3 n = normalize((INV_VIEW_MATRIX * vec4(NORMAL,0.0)).xyz);
     vec3 eye = normalize((INV_VIEW_MATRIX * vec4(VIEW,0.0)).xyz);
-    float rim = pow(1. - clamp(dot(n,eye),0.,1.),3.);
+    float d = length(VERTEX);
+    // Specular anti-aliasing. Where the normal turns a long way within one pixel (stair
+    // rods, bevels, anything far away) a sharp glint lands on single pixels and twinkles.
+    // Fade the glint and rim there, and past a few metres where polish is too small to see.
+    vec3 turn = fwidth(n);
+    float bend = clamp(dot(turn, turn) * 4., 0., 1.);
+    float steady = (1. - bend) * (1. - smoothstep(4., 10., d));
+    float rim = pow(1. - clamp(dot(n,eye),0.,1.),3.) * steady;
     vec3 reflection = reflect(-eye,n);
-    float sparkle = pow(max(dot(reflection,normalize(vec3(.133,.639,-.936))),0.),40.);
+    float sparkle = pow(max(dot(reflection,normalize(vec3(.133,.639,-.936))),0.),mix(40.,8.,bend)) * steady;
     // Only lit surfaces catch glints. Unlit metal no longer reflects an imaginary sky.
     col *= 1.+polish*(rim*.39+sparkle*1.85);
     // Bring out dark wood and stair treads without adding a constant haze.
@@ -44,7 +55,6 @@ void fragment(){
     float flame = smoothstep(.04,.35,col.r-col.b);
     float time = TIME * 4.21;
     col.rg *= 1.+(.067*flame+.196*fire)*vec2(1.,.72)*(sin(time)+.49*sin(time*2.16)+.38*cos(time*3.95));
-    float d = length(VERTEX);
     // Low ground mist outside only. No distance haze down interior corridors.
     float mist = (1.-smoothstep(-.59,-.12,world_pos.y))*smoothstep(5.,28.,d);
     float fog = max(mist*.49,smoothstep(27.,64.,d));
