@@ -15,6 +15,9 @@ const PROPS := 4
 const WORLD := 1
 const ENEMY := 16
 const CYCLE_TIME := .39
+# Recoil: how far the muzzle flips up (radians) and the gun comes back (metres), per gun.
+const KICK := [Vector2(.1, .016), Vector2(.15, .026)]
+const KICK_TIME := .13
 
 @export_enum("Kite", "Jackal") var kind := 0
 var home: Transform3D
@@ -35,6 +38,8 @@ var cycle_time := 0.
 var cooldown := 0.
 var quiet := .4
 var boxes: Array[CollisionShape3D] = []
+var rest_display: Transform3D
+var kick := 0.
 
 func _ready() -> void:
     home = global_transform
@@ -52,6 +57,7 @@ func _ready() -> void:
     add_child(art)
     display = art.get_node("Display")
     display.transform = display.get_node("Primary").transform.affine_inverse()
+    rest_display = display.transform
     display.material_override = Hand.surface(COLORS[kind], NORMALS[kind], FINISH[kind], false)
     display.material_override.set_shader_parameter("pickup", true)
     display.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -170,6 +176,11 @@ func slide(fraction: float) -> void:
         _sound(LOCK)
 
 func tick(delta: float) -> void:
+    if kick > 0.:
+        # Flip up and back about the grip, then settle.
+        kick = maxf(0., kick - delta / KICK_TIME)
+        var ease := kick * kick
+        display.transform = Transform3D(Basis(Vector3.RIGHT, KICK[kind].x * ease), Vector3(0., 0., KICK[kind].y * ease)) * rest_display
     cooldown = maxf(0., cooldown - delta)
     quiet = maxf(0., quiet - delta)
     if cycle_time > 0.:
@@ -203,11 +214,15 @@ func activate() -> bool:
         ray.from = start
         ray.to = end
         hit = space.intersect_ray(ray)
+    var struck := Pulse.WALL
     if hit:
         end = hit.position
         if hit.collider is RigidBody3D:
             hit.collider.apply_central_impulse(-global_basis.z * .52)
+            struck = Pulse.LOOSE
         elif hit.collider.has_method("shot"):
             hit.collider.shot(hit.position, -global_basis.z, kind)
-    pulse.play(kind, start, end, hit.get("normal", Vector3.ZERO))
+            struck = Pulse.FLESH
+    pulse.play(kind, fx.global_position, end, hit.get("normal", Vector3.ZERO), -global_basis.z, struck)
+    kick = 1.
     return true

@@ -19,7 +19,7 @@ Walk a couple of steps forward from the gate. Kite and Jackal are on the travel 
 | Control | Result |
 | --- | --- |
 | **Grip** | Hold to pick up the indicated object. Release to drop it with the motion of the hand. |
-| **Controller trigger** | Start one arcade shot per press. A flash, sound, haptic pulse and impact effect give feedback. Loose objects can move on contact. |
+| **Controller trigger** | Fire one shot per press. A recorded report, muzzle flash that briefly lights the room, smoke, recoil kick and haptic pulse give feedback, and shots leave sparks, dust and bullet holes. Loose objects can move on contact. |
 | **Free grip** at Jackal’s second marker | The second controller drives the pump animation. Completing the animation enables the next shot. Release or move away to detach. |
 | **A** or **X** on the controller holding Jackal | Play the same animation one-handed. |
 | **A** or **X** on a free hand | Cycle through Rill torch → Kestrel machete → empty. Press the opposite free hand’s button to transfer the accessory. |
@@ -86,7 +86,7 @@ The offline solver deforms each hand against the imported mesh and saves separat
 
 The player uses collision layer 2, the static estate uses layer 1 and loose props use layer 4. The player can step over them. Tracked props stop colliding until released. A short tracking dropout preserves ownership for 0.45 seconds. A longer loss drops the object at its last tracked pose. The pickup controller uses Godot physics queries independently of the static visibility table.
 
-To regenerate the trunk from the project root, run `blender -b --factory-startup -P tools/trunk.py`. To regenerate the original sound effects, run `python3 tools/foley.py` with NumPy and SciPy installed.
+To regenerate the trunk from the project root, run `blender -b --factory-startup -P tools/trunk.py`. To regenerate the original sound effects, run `python3 tools/foley.py` with NumPy and SciPy installed. The gunshots, footsteps and music are recordings credited in `notices/sounds.txt`. Footsteps follow `art/footing.png`, a map of boards, tile, rugs and gravel written by `tools/footing.py` during the house build.
 
 Run `godot --headless --xr-mode off --fixed-fps 72 --script tools/vr_preview.gd` to check grip selection, release physics, game effects, two-hand animation, the overlay and tracking loss with simulated XR trackers. Omit `--headless` on a machine with a display to capture the poses, beam and overlay under `/tmp/morrow-*.png`.
 

@@ -21,7 +21,7 @@ var spawn: Transform3D
 func _ready() -> void:
     spawn = transform
     if DisplayServer.get_name() != "headless" and not "--script" in OS.get_cmdline_args():
-        for source in [%Timbers, %Hearth, %Escapement]:
+        for source in [%Music, %Timbers, %Hearth, %Escapement]:
             source.play()
     var xr := XRServer.find_interface("OpenXR") as OpenXRInterface
     immersive = xr != null and xr.is_initialized()

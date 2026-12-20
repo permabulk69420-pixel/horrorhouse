@@ -1,0 +1,20 @@
+Gunshots: vr/audio/guns
+Single shots of a Walther PPQ (Kite) and a Mossberg 500 (Jackal), cut, mixed to mono and
+limited, from The Free Firearm Sound Library by Ben Jaszczak et al.
+https://opengameart.org/content/the-free-firearm-sound-library
+
+Footsteps: vr/audio/steps
+Boards, leaves and gravel steps from "Different steps on wood, stone, leaves, gravel and mud"
+by TinyWorlds: https://opengameart.org/content/different-steps-on-wood-stone-leaves-gravel-and-mud
+Stone and grass steps from "Fantozzi's Footsteps (Grass/Sand & Stone)" by Fantozzi:
+https://opengameart.org/content/fantozzis-footsteps-grasssand-stone
+Gravel steps from "42 Snow and Gravel Footsteps" by Corsica_S, extracted by Iwan Gabovitch:
+https://opengameart.org/content/42-snow-and-gravel-footsteps
+The rug steps are the board steps, muffled.
+
+License for all of the above: CC0 1.0 Universal (CC0 1.0) Public Domain Dedication
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Music: art/music/roaming_the_desert.ogg
+"Roaming the Desert with Brendan Fraser" by oceanking, supplied by the project owner as
+oceanking-roaming-the-desert-with-brendan-fraser-219729.mp3. Trimmed to loop and re-encoded.
