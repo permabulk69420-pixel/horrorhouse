@@ -7,6 +7,7 @@ var file: FileAccess
 var meta: Dictionary
 var surfaces := {}
 var rooms := {}
+const SWING := preload("res://vr/swing.gd")
 
 func read_meta():
     return JSON.parse_string(file.get_buffer(file.get_32()).get_string_from_utf8())
@@ -121,6 +122,11 @@ func _initialize():
             if meta.hinges.has(room):
                 section.position = vec(meta.hinges[room][0])
                 section.rotation.y = meta.hinges[room][1]
+            if meta.get("swings", {}).has(room):
+                # Wardrobe doors the hands can swing. vr/swing.gd reads this.
+                section.set_meta("swing", meta.swings[room])
+                section.set_script(SWING)
+                section.add_to_group(&"swings", true)
             rooms[room] = section
         var zone = rooms[room]
         var group := int(groups[surface_id]) if not groups.is_empty() else 0

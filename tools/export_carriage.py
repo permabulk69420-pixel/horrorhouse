@@ -17,6 +17,11 @@ def emit(bundle, obj, transform):
         )
     elif "lamp" in obj:
         bundle["lamps"].append((game(transform.translation), *obj["lamp"]))
+    elif "door" in obj:
+        # Hinge marker: door kit, hinge position, opening sign, knob in the hinge frame, widest swing.
+        bundle.setdefault("doors", []).append(
+            (obj["door"], game(transform.translation), obj["swing"], list(obj["handle"]), obj["limit"])
+        )
     elif obj.type == "MESH" and not obj.hide_render:
         mesh = obj.data
         normal = transform.to_3x3().inverted().transposed()
@@ -68,6 +73,6 @@ for collection in bpy.context.scene.collection.children:
         if inst.is_instance and inst.parent and inst.parent.original.name in instancers:
             emit(bundle, inst.object, offset @ inst.matrix_world.copy())
 
-name = "station" if Path(bpy.data.filepath).stem == "Rook" else "carriage"
+name = {"Rook": "station", "Wardrobes": "wardrobes"}.get(Path(bpy.data.filepath).stem, "carriage")
 print(name, [(key, len(batch["faces"])) for key, batch in out.items()])
 Path(f"tools/cache/{name}.json").write_text(json.dumps(out, separators=(",", ":")))

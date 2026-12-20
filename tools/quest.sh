@@ -12,6 +12,7 @@ godot --headless --xr-mode off --fixed-fps 72 --script tools/walk_test.gd
 godot --headless --xr-mode off --fixed-fps 72 --script tools/road_test.gd
 godot --headless --xr-mode off --fixed-fps 72 --script tools/vr_preview.gd
 godot --headless --xr-mode off --fixed-fps 72 --script tools/zombie_test.gd
+godot --headless --xr-mode off --fixed-fps 72 --script tools/door_test.gd
 if [[ -z "${GODOT_ANDROID_KEYSTORE_RELEASE_PATH:-}" ]]; then
     # Godot creates the development keystore on first editor startup.
     export GODOT_ANDROID_KEYSTORE_RELEASE_PATH="${XDG_DATA_HOME:-$HOME/.local/share}/godot/keystores/debug.keystore"

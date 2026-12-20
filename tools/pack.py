@@ -165,7 +165,7 @@ def write(probes_only=False, district="estate", size=SIZE, density_scale=DENSITY
             file.write(struct.pack("<I", len(raw)))
             file.write(raw)
 
-        meta(dict(bodies=g.bodies, hinges=g.hinges, materials=g.materials, halos=g.halos))
+        meta(dict(bodies=g.bodies, hinges=g.hinges, swings=g.swings, materials=g.materials, halos=g.halos))
         i = 0
         for zone, mat, n, ids, lod in surfaces:
             v = data[i : i + n]

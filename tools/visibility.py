@@ -221,7 +221,7 @@ def group(parts, flags):
     indices = [-1] * len(parts)
     masks = []
     for zone, items in rooms.items():
-        limit = 1 if zone in ("Drive", "Briars") or zone.startswith("Door_") else 4
+        limit = 1 if zone in ("Drive", "Briars") or zone.startswith(("Door_", "Wardrobe_")) else 4
         while len(items) > limit:
             def cost(pair):
                 (_, a, wa), (_, b, wb) = (items[i] for i in pair)

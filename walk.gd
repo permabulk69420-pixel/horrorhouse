@@ -1,6 +1,10 @@
 extends CharacterBody3D
 
 const SPEED := 1.94
+# Click the left stick to run. It lasts until the stick is let go. A click
+# just before pushing the stick still counts.
+const SPRINT := 3.
+const SPRINT_GRACE := .4
 const TURN := 1.76
 const DEADZONE := 0.16
 
@@ -10,6 +14,8 @@ const DEADZONE := 0.16
 @onready var right: XRController3D = $Origin/Right
 var immersive := false
 var travel := Vector3.ZERO
+var sprinting := false
+var sprint_grace := 0.
 var spawn: Transform3D
 
 func _ready() -> void:
@@ -23,6 +29,7 @@ func _ready() -> void:
         get_viewport().use_xr = true
         DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
         xr.session_focussed.connect(_request_refresh.bind(xr))
+        left.button_pressed.connect(_left_pressed)
     else:
         head.position.y = 1.64
         Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -32,6 +39,11 @@ func _request_refresh(xr: OpenXRInterface) -> void:
         if is_equal_approx(hz,72.0):
             xr.display_refresh_rate = hz
             break
+
+func _left_pressed(button: StringName) -> void:
+    if button == &"primary_click":
+        sprinting = true
+        sprint_grace = SPRINT_GRACE
 
 func _unhandled_input(event: InputEvent) -> void:
     if immersive:
@@ -58,7 +70,10 @@ func _physics_process(delta: float) -> void:
         move.y = float(Input.is_physical_key_pressed(KEY_W)) - float(Input.is_physical_key_pressed(KEY_S))
         move = move.limit_length()
         turn = Input.get_axis("ui_left","ui_right")
-    walk(move,turn,delta)
+    sprint_grace -= delta
+    if move.length() < .1 and sprint_grace <= 0.:
+        sprinting = false
+    walk(move * (SPRINT if sprinting else 1.),turn,delta)
 
 func walk(move: Vector2, turn: float, delta: float) -> void:
     # Follow room-scale steps with the capsule. Counter-translate the tracking

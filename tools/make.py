@@ -5,6 +5,7 @@ import geo as g
 from craft import chandelier
 from details import details
 from grounds import grounds
+from hinged import trim
 from house import porch, roof, stair, structure
 from pack import write
 from rooms import (
@@ -37,4 +38,5 @@ chandelier(0, 4.72, 1.56, 2.28)
 chandelier(9, 2.303, 4.46, 1.097)
 grounds()
 details()
+trim()
 write(probes_only="--probes-only" in sys.argv)

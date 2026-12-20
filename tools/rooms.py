@@ -35,6 +35,7 @@ from geo import (
     turned,
     wine,
 )
+from hinged import wardrobe
 from house import H, cream, join, lantern, newel, wood
 
 bone = (0.888, 0.804, 0.62)
@@ -139,6 +140,9 @@ def volumes(x, y, z, n=3):
 
 
 def case(x, z, w, h, yaw=0, kind="books", color=wood):
+    if kind == "wardrobe":
+        # Modelled in Blender with doors that open. See tools/wardrobe.py.
+        return wardrobe(x, z, w, yaw, color)
     with local(x, 0, z, yaw):
         deep = 0.413 if kind == "books" else 0.632
         collision((0, h / 2, 0), (w, h, deep))

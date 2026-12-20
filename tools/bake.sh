@@ -7,6 +7,7 @@ blender --background --factory-startup --python-exit-code 1 --python tools/works
 blender --background --disable-autoexec art_source/Oaks.blend --python-exit-code 1 --python tools/export_trees.py
 blender --background --disable-autoexec art_source/CarriageHouse.blend --python-exit-code 1 --python tools/export_carriage.py
 python3 tools/brands.py
+blender --background --disable-autoexec art_source/Wardrobes.blend --python-exit-code 1 --python tools/export_carriage.py
 blender --background --disable-autoexec art_source/Rook.blend --python-exit-code 1 --python tools/export_carriage.py
 python3 tools/paths.py
 python3 tools/test_geometry.py

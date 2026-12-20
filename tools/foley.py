@@ -48,3 +48,32 @@ for i, f in enumerate([346, 548]):
     drag = noise(t, 1100, 6800)*np.sin(np.pi*np.clip(t/.097, 0, 1))**2
     tap = strike(t, f)+.48*strike(t, f*3.6)+.92*noise(t, 470, 5110)*np.exp(-t*78)
     save(["shift", "lock"][i], .21*drag+np.roll(tap, int(rate*.044))+.3*tap)
+
+# Wardrobe doors: a hinge creak, the catch closing and a locked door rattling on its bolt.
+rng = np.random.default_rng(1887)
+t = np.arange(round(rate*.62))/rate
+# Stick-slip: an uneven pulse train rings the door's wooden resonances.
+pulses = np.zeros_like(t)
+at = .015
+while at < .58:
+    rate_now = 95 + 70*at/.58 + 18*np.sin(at*23)
+    pulses[int(at*rate)] = rng.uniform(.45, 1.)
+    at += rng.uniform(.82, 1.18)/rate_now
+tone = np.zeros(round(rate*.06))
+ts = np.arange(len(tone))/rate
+for f, a in [(640, 1.), (1310, .62), (2270, .38), (3420, .2)]:
+    tone += a*np.sin(2*np.pi*f*ts)*np.exp(-ts*70)
+creak = np.convolve(pulses, tone)[:len(t)]
+creak *= np.sin(np.pi*np.clip(t/.6, 0, 1))**.6
+save("creak", creak + .05*noise(t, 300, 3000)*np.exp(-t*9))
+t = np.arange(round(rate*.26))/rate
+knock = strike(t, 176)+.5*strike(t, 410)+.7*noise(t, 120, 1500)*np.exp(-t*60)
+click = np.roll(strike(t, 2380)*.55+.4*noise(t, 2500, 9000)*np.exp(-t*240), int(rate*.012))
+save("latch", knock+click)
+t = np.arange(round(rate*.3))/rate
+rattle = .35*strike(t, 150)+.3*noise(t, 140, 1200)*np.exp(-t*45)
+for i, delay in enumerate([0, .041, .087, .119]):
+    k = int(rate*delay)
+    hit = strike(t, rng.uniform(1700, 2600))*(1-.18*i)+.5*noise(t, 2000, 9000)*np.exp(-t*260)
+    rattle[k:] += hit[:len(t)-k]
+save("rattle", rattle)

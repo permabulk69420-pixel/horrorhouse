@@ -16,6 +16,8 @@ const BLADE_BASE := Vector3(0., 0., -.11)
 const BLADE_TIP := Vector3(0., .017, -.434)
 # The tip has to move this fast for a swing to cut.
 const SWING := 2.2
+# A free hand this close to a wardrobe knob takes the door instead of a pickup.
+const KNOB_REACH := .12
 
 class Fit:
     var offset: Transform3D
@@ -34,6 +36,7 @@ var items: Array[Node3D] = []
 @onready var head: XRCamera3D = $"../Head"
 @onready var pickups: Array[Pickup] = [%Kite, %Jackal]
 var held: Array[Pickup] = [null, null]
+var doors: Array[Node3D] = [null, null]
 var hints: Array[Ribbon] = []
 var grip_down := [false, false]
 var pressed := [false, false]
@@ -266,6 +269,25 @@ func _candidate(hand: Hand) -> Pickup:
         best = item
     return best
 
+## The nearest wardrobe knob within reach of a hand, if any.
+func _knob(i: int) -> Node3D:
+    var best: Node3D
+    var reach := KNOB_REACH
+    var at := hands[i].global_position
+    for door: Node3D in get_tree().get_nodes_in_group(&"swings"):
+        if door == doors[1 - i]:
+            continue
+        var distance: float = at.distance_to(door.knob())
+        if distance < reach:
+            reach = distance
+            best = door
+    return best
+
+func _let_go(i: int) -> void:
+    if is_instance_valid(doors[i]):
+        doors[i].release()
+    doors[i] = null
+
 func _detach() -> void:
     if support == EMPTY:
         return
@@ -315,6 +337,8 @@ func _physics_process(delta: float) -> void:
         if not hand.visible:
             lost[i] += delta
             pressed[i] = true
+            if doors[i]:
+                _let_go(i)
             if support == i:
                 _detach()
             if item:
@@ -328,6 +352,16 @@ func _physics_process(delta: float) -> void:
         var trigger := controllers[i].get_float(&"trigger")
         fresh[i] = not grip_down[i] and squeeze >= .56
         grip_down[i] = fresh[i] or (grip_down[i] and squeeze > .24)
+        if doors[i]:
+            if not grip_down[i] or not is_instance_valid(doors[i]):
+                _let_go(i)
+            else:
+                var strain: float = doors[i].drag(hand.global_position, delta)
+                if strain > 0.:
+                    _buzz(i, strain, .035)
+            pressed[i] = trigger >= .64 or (pressed[i] and trigger > .26)
+            lost[i] = 0.
+            continue
         if item:
             item.display.show()
             if not grip_down[i]:
@@ -343,9 +377,16 @@ func _physics_process(delta: float) -> void:
     # Resolve ownership before either hand can offer the same object again.
     for i in 2:
         var hand := hands[i]
-        if not hand.visible or held[i] or (side == i and active != EMPTY):
+        if not hand.visible or held[i] or doors[i] or (side == i and active != EMPTY):
             continue
         if _move_support(i, fresh[i]) or (grip_down[i] and not fresh[i]):
+            continue
+        var knob := _knob(i)
+        if knob:
+            if fresh[i]:
+                doors[i] = knob
+                knob.grab(hand.global_position)
+                _buzz(i, .3, .03)
             continue
         var selected := _candidate(hand)
         if not selected:

@@ -13,6 +13,8 @@ near_only = defaultdict(set)
 lamps = []
 halos = []
 hinges = {}
+# Hinged zones that the player can swing: opening sign, knob, widest swing and lock.
+swings = {}
 zone = "Grounds"
 origin = (0, 0, 0)
 angle = 0.0

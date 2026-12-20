@@ -25,6 +25,8 @@ Walk a couple of steps forward from the gate. Kite and Jackal are on the travel 
 | **A** or **X** on a free hand | Cycle through Rill torch → Kestrel machete → empty. Press the opposite free hand’s button to transfer the accessory. |
 | **B** | Switch the Rill beam on or off when the torch is selected in either hand. The beam starts on the first time the torch appears. |
 | **Y** or **F3** on desktop | Toggle the performance overlay. |
+| **Left stick click** | Run at three times walking speed until you let go of the stick. |
+| **Grip** on a wardrobe knob | Hold and pull to swing the door. Let go and it coasts. Locked doors rattle and stay shut. |
 | **Left stick click** or **F4** on desktop | While the overlay is open, toggle room culling for a comparison. Closing the overlay restores culling. |
 
 The avatar uses the Touch controllers. As described in [Godot’s OpenXR action map guide](https://docs.godotengine.org/en/stable/tutorials/xr/xr_action_map.html), the orientation of the `grip` pose varies across devices. The hands combine the position of `grip` with the orientation of `aim` in the same tracking space. When the forward pose drops out, the last relative rotation follows the controller until tracking resumes. Optical hand tracking is off.
@@ -112,6 +114,7 @@ Open [Rook.blend](art_source/Rook.blend) in Blender 4.3 with its linked textures
 [CarriageHouse.blend](art_source/CarriageHouse.blend) has editable collections for the barn, its two doors, framing, loft, roof and workshop. The hay cart occupies the east bay. The wheel, cask, hay bale, raised bed, pier and wicket collections alongside the building are reusable. Each collection offset is its placement origin. The Blender file references textures under `../art`. Save edits and run `bash tools/bake.sh`. Running `tools/carriage.py` in Blender recreates the source and overwrites manual edits.
 
 - `tools/export_carriage.py` reads the evaluated Blender meshes, UVs, lamps and collision markers. The game only needs the baked Godot scene.
+- [Wardrobes.blend](art_source/Wardrobes.blend) holds the house wardrobes and kitchen presses, a pair-door and a three-door design, each with one collection per door whose offset is its hinge. `tools/wardrobe.py` recreates it. `tools/hinged.py` stands them in the rooms, stops each door's swing short of walls and furniture and locks the ones in the Gold and Fern rooms. `vr/swing.gd` turns the doors in the game.
 - `tools/outbuildings.py` places the barn and kit pieces. `BEDS` gives the four plot centres in metres at garden level. Each bed has a 3.2 × 1.4 m timber frame.
 - `tools/paths.py` generates the gravel, wheel wear and ground variation mask. The ground is a single surface. `landscape.gdshader` also shades the 2K stone and plank materials with packed tangent normals and roughness.
 - The CC0 scans come from Poly Haven’s [Castle Brick 01](https://polyhaven.com/a/castle_brick_01), [Old Planks 02](https://polyhaven.com/a/old_planks_02), [Leaf Scattered Gravel](https://polyhaven.com/a/leaf_scattered_gravel) and [Withered Grass](https://polyhaven.com/a/withered_grass).
