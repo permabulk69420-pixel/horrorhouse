@@ -118,6 +118,7 @@ func yard_checks():
         trackers[side].set_input(&"grip",1.)
         step_input()
         check(rig.held[side] == large, "Grab Jackal, side " + str(side))
+        large.loaded = 5
         track(side,grip)
         step_input()
         var second: Transform3D = large.contact.global_transform

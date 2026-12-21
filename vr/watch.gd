@@ -17,6 +17,7 @@ const CLOUD := Color("a9b6bc")
 const STORM_CLOUD := Color("66727a")
 const DROP := Color("6fb7ad")
 const BOLT := Color("f2d36b")
+const HURT := Color("d8402f")
 # A tap: the fingertip is over the glass and has come down to it. It cannot tap again until
 # it has been lifted clear. Metres, in the glass's frame with +Y out of it.
 const POKE_RADIUS := 0.03
@@ -29,8 +30,8 @@ const POKE_AWAY := 0.06
 class Face extends Control:
     var minutes := -1
     var weather := -1
-    var used := -1
-    var room := 0
+    var note := ""
+    var health := 1.
 
     ## Noon at the top, midnight at the bottom, six in the morning on the left.
     static func angle(time: float) -> float:
@@ -62,7 +63,11 @@ class Face extends Control:
         var font := ThemeDB.fallback_font
         var text := "%02d:%02d" % [(minutes / 60) % 24, minutes % 60]
         draw_string(font, Vector2(0., 152.), text, HORIZONTAL_ALIGNMENT_CENTER, PIXELS, 66, BRIGHT)
-        draw_string(font, Vector2(0., 196.), "PACK %d/%d" % [used, room], HORIZONTAL_ALIGNMENT_CENTER, PIXELS, 26, CAPTION)
+        draw_string(font, Vector2(0., 194.), note, HORIZONTAL_ALIGNMENT_CENTER, PIXELS, 28, CAPTION)
+        # Health: a bar that empties and reddens.
+        var bar := Rect2(middle.x - 38., 206., 76., 8.)
+        draw_rect(bar, NIGHT_RING)
+        draw_rect(Rect2(bar.position, Vector2(bar.size.x * health, bar.size.y)), HURT if health < .35 else (BOLT if health < .7 else CAPTION))
 
     func _cloud(at: Vector2, colour: Color) -> void:
         for puff in [Vector3(-13., 3., 9.), Vector3(-2., -5., 12.), Vector3(12., 2., 9.5)]:
@@ -112,14 +117,14 @@ func _ready() -> void:
     screen.material_override = paint
 
 ## minutes: minutes past midnight. weather: Weather.OVERCAST, RAINING or THUNDER_STORM.
-## used / room: pack slots. Redraws only when something shown has changed.
-func show_status(minutes: int, weather: int, used: int, room: int) -> void:
-    if minutes == dial.minutes and weather == dial.weather and used == dial.used and room == dial.room:
+## note: the line under the time. health: 0 to 1. Redraws only when something shown has changed.
+func show_status(minutes: int, weather: int, note: String, health: float) -> void:
+    if minutes == dial.minutes and weather == dial.weather and note == dial.note and is_equal_approx(health, dial.health):
         return
     dial.minutes = minutes
     dial.weather = weather
-    dial.used = used
-    dial.room = room
+    dial.note = note
+    dial.health = health
     dial.queue_redraw()
     viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 

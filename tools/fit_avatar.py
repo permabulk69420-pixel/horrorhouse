@@ -2,10 +2,12 @@
 
 Run from the project root with Python, NumPy and SciPy. The input meshes and
 their marker transforms are read-only. Only the avatar pose library changes.
+Name props to fit just those and keep the rest of the library.
 """
 
 import json
 import struct
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -235,18 +237,31 @@ if __name__ == "__main__":
     avatars = {k: Avatar(k) for k in ("Left", "Right")}
     # Original GLBs with embedded maps and an authored grip at the origin.
     imports = {"rill": ("Rill-04.glb", "Housing"), "kestrel": ("Kestrel-07.glb", "Kestrel_Art")}
-    library = {}
+    finds = ("rounds", "shells", "bandage", "beans", "mag", "shell")
+    only = sys.argv[1:]
+    library = json.loads((BASE / "poses.json").read_text()) if only else {}
     for name, marker, seed in [
         ("jackal", "Primary", ([6, 9, -6], [-0.60, 0.28, 0], [0.68, 0.33, 0.679, 0.713, 0.739])),
         ("jackal", "Secondary", ([0, -6, 0], [-np.pi / 2, 0, -np.pi / 2], [0.62, 0.64, 0.657, 0.673, 0.699])),
         ("kite", "Primary", ([2, -5, 2], [-0.10, 0, 0], [0.712, 0.696, 0.772, 0.783, 0.792])),
         ("rill", "Primary", ([13, -9, 11], [-1.17, -.16, -.93], [0.71, 0.79, 0.81, 0.83, 0.84])),
         ("kestrel", "Primary", ([13, -9, 9], [-1.17, -.16, -.98], [0.71, 0.76, 0.78, 0.80, 0.82])),
+        ("rounds", "Primary", ([14, -8, 26], [-0.10, 0, 0], [0.46, 0.40, 0.42, 0.44, 0.48])),
+        ("shells", "Primary", ([20, -8, 26], [-0.10, 0, 0], [0.42, 0.38, 0.40, 0.42, 0.46])),
+        ("bandage", "Primary", ([20, -8, 24], [-0.10, 0, 0], [0.46, 0.46, 0.48, 0.50, 0.54])),
+        ("beans", "Primary", ([26, -8, 30], [-0.10, 0, 0], [0.40, 0.38, 0.40, 0.42, 0.46])),
+        ("mag", "Primary", ([4, -5, 8], [-0.10, 0, 0], [0.62, 0.62, 0.70, 0.74, 0.76])),
+        ("shell", "Primary", ([12, 6, 22], [-0.10, 0, 0], [0.62, 0.60, 0.72, 0.78, 0.80])),
     ]:
+        if only and name not in only:
+            continue
         source, mesh = imports.get(name, ("visual.glb", None))
         if name in ("kite", "jackal"):
             mesh = "Slider" if marker == "Secondary" else "Display"
-        geometry = GLB(BASE / "props" / name / source, mesh)
+        folder = BASE / "props" / name
+        if name in finds:
+            folder, source, mesh = BASE / "props" / "finds", name + ".glb", "Display"
+        geometry = GLB(folder / source, mesh)
         surface = Surface(geometry, "Grip_Primary" if name in imports else marker)
         wrist = (64, -9, 51) if name in imports else None
         records = []

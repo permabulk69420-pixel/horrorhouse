@@ -14,6 +14,8 @@ lamps = []
 # Indices into `lamps` that stand in for the night sky at a window. Daylight replaces them.
 night_only = set()
 halos = []
+# Shelves and tops where things to find can lie: see spots.py.
+shelves = []
 hinges = {}
 # Hinged zones that the player can swing: opening sign, knob, widest swing and lock.
 swings = {}
@@ -77,6 +79,11 @@ def local(x=0, y=0, z=0, yaw=0, name=None, casts=None):
 
 def collision(p, size, pitch=0):
     bodies[zone].append((world(p), size, angle, pitch))
+
+
+def shelf(x0, x1, z0, z1, y, head, place, front=1):
+    """A flat surface at height y, with `head` metres clear above, open towards front * +Z."""
+    shelves.append(dict(origin=origin, angle=angle, x=(x0, x1), z=(z0, z1), y=y, head=head, place=place, front=front))
 
 
 def lamp(p, power=8, r=6, shade=(1, 0.45, 0.16), size=0.13, glow=0.6, downlight=0):

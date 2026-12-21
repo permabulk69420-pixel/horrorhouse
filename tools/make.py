@@ -9,6 +9,7 @@ from footing import write_footing
 from hinged import trim
 from house import porch, roof, stair, structure
 from pack import write
+from spots import write_spots
 from rooms import (
     bath,
     blue_room,
@@ -41,4 +42,5 @@ grounds()
 details()
 trim()
 write_footing()
+write_spots("estate")
 write(probes_only="--probes-only" in sys.argv)

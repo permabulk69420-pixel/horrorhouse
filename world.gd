@@ -73,7 +73,7 @@ func _process(_delta: float) -> void:
     _area(&"cutting", exit, west > 57.)
     _area(&"station", west > (218. if loaded.has(&"station") else 238.), west > 340.)
     # Park unattended props before their support surface leaves the world.
-    for item in [%Kite, %Jackal]:
+    for item: RigidBody3D in get_tree().get_nodes_in_group(&"loose"):
         var far := p.distance_squared_to(item.global_position) > 80.*80.
         if far and not item.freeze:
             item.freeze = true

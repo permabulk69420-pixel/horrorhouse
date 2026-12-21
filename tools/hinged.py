@@ -38,6 +38,18 @@ def put(key, tint):
             g.face(mat, pts, tuple(col), uv, n if isinstance(n[0], list) else [n] * len(pts), density)
 
 
+def stock(design, room):
+    """Offer the floor and shelves inside to spots.py. Sizes follow tools/wardrobe.py."""
+    half = (1.46 if design.endswith("Pair") else 2.3) / 2
+    kinds = {"WardrobePair": "h", "WardrobeTriple": "hsh", "PressPair": "s", "PressTriple": "sss"}[design]
+    step = 2 * half / len(kinds)
+    for i, kind in enumerate(kinds):
+        a, b = -half + i * step + 0.04, -half + (i + 1) * step - 0.04
+        g.shelf(a, b, -0.24, 0.2, 0.36, 0.4, room)
+        for y in (0.831, 1.291) if kind == "s" else ():
+            g.shelf(a, b, -0.24, 0.2, y, 0.4, room)
+
+
 def wardrobe(x, z, space, yaw, tint=WOOD):
     """Stand a wardrobe against the wall where a case of width `space` stood."""
     global count
@@ -45,6 +57,8 @@ def wardrobe(x, z, space, yaw, tint=WOOD):
     design = ("Press" if room in PRESSES else "Wardrobe") + ("Triple" if space > 2.4 else "Pair")
     with g.local(x, 0, z, yaw):
         put(design, tint)
+        if room not in LOCKED:
+            stock(design, room)
         for kit, hinge, sign, handle, limit in kits()[design + "_Hinges"]["doors"]:
             name = "Wardrobe_%02d_%s" % (count, kit[-1])
             with g.local(*hinge, 0, name):

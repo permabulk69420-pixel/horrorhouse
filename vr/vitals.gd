@@ -1,13 +1,13 @@
 extends MeshInstance3D
-## Player health for the zombie test. A red vignette just in front of the eyes flashes on a
-## hit and stays at the edges while hurt. At zero the view fades to black, `down` fires and
-## the player comes back at full health.
+## Player health. A red vignette just in front of the eyes flashes on a hit, then settles to a
+## faint edge that stays until a bandage heals the wound. At zero the view fades to black,
+## `down` fires and the player comes to, badly hurt.
 
 signal down
 
 const MAX := 100.
-const REGEN_DELAY := 6.
-const REGEN := 8.
+# What the player comes to with after going down.
+const WAKE := 50.
 const SHADER := """
 shader_type spatial;
 render_mode unshaded, depth_test_disabled, cull_disabled, shadows_disabled;
@@ -60,19 +60,21 @@ func _process(delta: float) -> void:
         var was := fade
         fade += delta
         if was < 1.6 and fade >= 1.6:
-            health = MAX
+            health = WAKE
             down.emit()
         if fade > 2.8:
             fade = -1.
-    elif since_hit > REGEN_DELAY:
-        health = minf(MAX, health + REGEN * delta)
     _show()
+
+func heal(amount: float) -> void:
+    health = minf(MAX, health + amount)
 
 func _show() -> void:
     var black := 0.
     if fade >= 0.:
         black = clampf(fade / 1.2, 0., 1.) if fade < 1.6 else clampf((2.8 - fade) / 1.2, 0., 1.)
     paint.set_shader_parameter("flash", flash)
-    paint.set_shader_parameter("hurt", 1. - health / MAX)
+    # Strong right after a hit, then only a reminder.
+    paint.set_shader_parameter("hurt", (1. - health / MAX) * lerpf(1., .4, smoothstep(2., 8., since_hit)))
     paint.set_shader_parameter("black", black)
     visible = flash > 0. or health < MAX or black > 0.

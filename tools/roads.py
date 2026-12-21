@@ -10,6 +10,7 @@ import geo as g
 from brands import rect
 from grounds import tuft
 from pack import write
+from spots import write_spots
 from woodland import oak
 
 g.materials.update(
@@ -141,9 +142,31 @@ def forest(x, z, h, index=None):
         oak(x, z, h)
 
 
+def shop_shelves():
+    """Where things to find can lie at Rook Fuel. Positions follow tools/rook.py and garage.py."""
+
+    def gondola(length, place, sides):
+        for j in range(1, 5):
+            for s in sides:
+                near, far = sorted((s * 0.17, s * 0.39))
+                g.shelf(-length / 2 + 0.12, length / 2 - 0.12, near, far, 0.2365 + j * 0.354, 0.29, place, s)
+
+    for x in (-11.68, -8.638):
+        with g.local(x, 0.027, -7.627, pi / 2):
+            gondola(3.782, "shop", (-1, 1))
+    with g.local(-10.96, 0.03, -14.223):
+        gondola(4.22, "stockroom", (1,))
+    with g.local(-0.874, 0.026, -8.269, -pi / 2):
+        for s in (-1, 1):
+            near, far = sorted((s * 0.12, s * 0.44))
+            g.shelf(-1.9, 1.9, near, far, 1.073, 0.5, "counter", s)
+    g.shelf(6.5, 11.0, -13.86, -13.45, 1.172, 0.5, "garage")
+
+
 def station():
     with g.local(-400, 0, 175, name="Lot"):
         import_station()
+        shop_shelves()
         # The forecourt meets the road on the same plane without layered asphalt.
         ground("slab", 0, 0, 46, 40, (0.843, 0.881, 0.932), density=0.699)
         ground("bitumen", -6, 24, 102, 8, density=0.514)
@@ -455,4 +478,6 @@ if __name__ == "__main__":
     target = sys.argv[1]
     with g.local(y=FLOOR):
         {"station": station, "approach": approach, "cutting": cutting}[target]()
+    if target == "station":
+        write_spots(target)
     write(district=target, size=2048, density_scale=23 if target == "station" else 22)

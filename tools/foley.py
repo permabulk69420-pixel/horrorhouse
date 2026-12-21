@@ -77,3 +77,36 @@ for i, delay in enumerate([0, .041, .087, .119]):
     hit = strike(t, rng.uniform(1700, 2600))*(1-.18*i)+.5*noise(t, 2000, 9000)*np.exp(-t*260)
     rattle[k:] += hit[:len(t)-k]
 save("rattle", rattle)
+
+# Reloading: a dry click, a magazine seating, a shell thumbed into the tube, and a bandage.
+rng = np.random.default_rng(1912)
+
+
+def tick(t, at, tones, decay, grit=.4):
+    """A small metal contact: a few inharmonic partials and a scratch of noise."""
+    x = np.zeros_like(t)
+    k = int(rate*at)
+    s = t[:len(t)-k]
+    hit = sum(a*np.sin(2*np.pi*f*s+i) for i, (f, a) in enumerate(tones))*np.exp(-s*decay)
+    x[k:] = hit + grit*noise(s, 1800, 11000)*np.exp(-s*decay*1.6)
+    return x
+
+
+t = np.arange(round(rate*.14))/rate
+save("dry", tick(t, .002, [(2840, 1.), (4130, .6), (6020, .3)], 170)+.5*tick(t, .011, [(1460, 1.), (3310, .5)], 120, .2))
+t = np.arange(round(rate*.36))/rate
+slide = noise(t, 900, 5200)*np.sin(np.pi*np.clip(t/.12, 0, 1))**2*.22
+seat = tick(t, .118, [(310, 1.2), (1240, .8), (2650, .5), (4480, .3)], 62, .5)
+save("magazine", slide+seat+.45*tick(t, .15, [(1980, 1.), (3760, .5)], 95, .3))
+t = np.arange(round(rate*.3))/rate
+push = noise(t, 500, 3400)*np.sin(np.pi*np.clip(t/.09, 0, 1))**2*.2
+snap = tick(t, .085, [(720, 1.), (1870, .8), (3420, .4)], 78, .45)
+save("shell", push+snap+.6*tick(t, .128, [(1130, 1.), (2940, .5)], 110, .3))
+t = np.arange(round(rate*1.4))/rate
+# Cloth drawn round and round: three soft sweeps with the weave catching.
+cloth = np.zeros_like(t)
+for at, long in [(0, .42), (.46, .4), (.9, .46)]:
+    s = np.clip((t-at)/long, 0, 1)
+    cloth += np.sin(np.pi*s)**1.5
+catch = np.interp(t, np.arange(0, 1.45, .012), rng.uniform(.45, 1., len(np.arange(0, 1.45, .012))))
+save("wrap", noise(t, 700, 6400)*cloth*catch*.5+noise(t, 150, 800)*cloth*.3)

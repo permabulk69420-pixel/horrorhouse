@@ -92,7 +92,7 @@ func test():
     vitals.hurt(500.)
     for tick in 72 * 3:
         await physics_frame
-    if horde.zombie or vitals.health < vitals.MAX or vitals.is_down():
+    if horde.zombie or vitals.health != vitals.WAKE or vitals.is_down():
         fail("Going down did not clear the zombie and restore health")
     else:
         print("OK going down clears the attacker and restores health")

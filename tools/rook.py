@@ -321,12 +321,15 @@ def goods(x, y, z, w, h, kind):
 def shelves(length):
     box(dark, 0, 0.123, 0, length, 0.192, 0.881, "Gondola", 0.026)
     box(metal, 0, 0.911, 0, length, 1.429, 0.063, "Back panel")
-    solid((0, 0.852, 0), (length, 1.697, 0.868))
+    # The back panel, the ends and each shelf stop things. The space between is open, so
+    # stock can stand on the shelves and be taken off them.
+    solid((0, 0.813, 0), (length, 1.625, 0.063))
+    solid((0, 0.114, 0), (length, 0.228, 0.881))
     for k in [-1, 1]:
-        box(chrome, k * (length / 2 - 0.041), 0.862, 0, 0.081, 1.687, 0.791, "End frame", 0.012)
+        box(chrome, k * (length / 2 - 0.041), 0.862, 0, 0.081, 1.687, 0.791, "End frame", 0.012, hit=True)
     for j in range(5):
         y = 0.212 + j * 0.354
-        box(cream, 0, y, 0, length, 0.049, 0.838, "Shelf", 0.009, 0.577)
+        box(cream, 0, y, 0, length, 0.049, 0.838, "Shelf", 0.009, 0.577, True)
         for a in (0, pi):
             with frame(a=a):
                 box(red, 0, y, 0.431, length, 0.068, 0.036, "Shelf lip")
@@ -374,7 +377,7 @@ with frame(-14.362, 0.03, -8.186, pi / 2):
 # Counter opens behind the till onto the back room.
 with frame(-0.874, 0.026, -8.269, -pi / 2):
     box(blue, 0, 0.488, 0, 4.083, 0.976, 0.884, "Checkout", 0.038, 0.872, True)
-    box(cream, 0, 1.015, 0, 4.206, 0.116, 1.016, "Counter", 0.026, 0.92)
+    box(cream, 0, 1.015, 0, 4.206, 0.116, 1.016, "Counter", 0.026, 0.92, True)
     box(dark, 0, 0.122, 0.451, 4.039, 0.173, 0.053, "Kick plate")
     label("lotto", 0.349, 0.589, 0.449, 1.001, 0.504)
     with frame(0.457, 1.075, 0.084, -0.174):

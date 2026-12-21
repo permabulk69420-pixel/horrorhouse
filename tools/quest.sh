@@ -15,6 +15,7 @@ godot --headless --xr-mode off --fixed-fps 72 --script tools/zombie_test.gd
 godot --headless --xr-mode off --fixed-fps 72 --script tools/door_test.gd
 godot --headless --xr-mode off --fixed-fps 72 --script tools/pack_test.gd
 godot --headless --xr-mode off --fixed-fps 72 --script tools/weather_test.gd
+godot --headless --xr-mode off --fixed-fps 72 --script tools/finds_test.gd
 if [[ -z "${GODOT_ANDROID_KEYSTORE_RELEASE_PATH:-}" ]]; then
     # Godot creates the development keystore on first editor startup.
     export GODOT_ANDROID_KEYSTORE_RELEASE_PATH="${XDG_DATA_HOME:-$HOME/.local/share}/godot/keystores/debug.keystore"
@@ -35,7 +36,7 @@ if grep -Fq 'EYE_TRACKING' build/manifest.txt; then
     exit 1
 fi
 unzip -Z1 "$apk" >build/contents.txt
-for asset in lib/arm64-v8a/libopenxr_loader.so lib/arm64-v8a/libgodotopenxrvendors.so assets/art/{estate,approach,cutting,station}.scn assets/paving.gdshader assets/tube.gdshader assets/twig.gdshader assets/vr/poses.json assets/vr/{room,approach,cutting,station}_shelter.json; do
+for asset in lib/arm64-v8a/libopenxr_loader.so lib/arm64-v8a/libgodotopenxrvendors.so assets/art/{estate,approach,cutting,station}.scn assets/paving.gdshader assets/tube.gdshader assets/twig.gdshader assets/vr/poses.json assets/vr/{room,approach,cutting,station}_shelter.json assets/vr/finds_{estate,station}.json; do
     grep -Fxq "$asset" build/contents.txt
 done
 for resource in brands.jpg bitumen.jpg bitumen_relief.jpg slab.jpg slab_relief.jpg enamel.jpg zinc.jpg shale.jpg \

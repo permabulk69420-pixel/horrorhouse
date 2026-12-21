@@ -264,6 +264,7 @@ def body(name, width, bounds, store, at=0.0):
         mid = (a + b) / 2
         if kind == "hang":
             board("Hat shelf", inside, (mid, 1.83, rear + (depth - 0.06) / 2), (b - a, 0.02, depth - 0.06), "x", LM_INSIDE, 0.001)
+            solid((mid, 1.83, rear + (depth - 0.06) / 2), (b - a, 0.02, depth - 0.06))
             rz = rear + depth * 0.48
             sweep("Hanging rail", brass, [(a + 0.012, 1.735, rz), (b - 0.012, 1.735, rz)], 0.0105, 10)
             for e, d in ((a, 1), (b, -1)):
@@ -273,6 +274,7 @@ def body(name, width, bounds, store, at=0.0):
         else:
             for y in (0.82, 1.28, 1.74):
                 board("Shelf", inside, (mid, y, rear + (depth - 0.03) / 2), (b - a, 0.022, depth - 0.03), "x", LM_INSIDE, 0.001)
+                solid((mid, y, rear + (depth - 0.03) / 2), (b - a, 0.022, depth - 0.03))
     # One drawer below each section, lined up with the doors above.
     for i in range(len(store)):
         a = -half + 0.004 if i == 0 else xs[i] + GAP / 2
@@ -299,8 +301,12 @@ def body(name, width, bounds, store, at=0.0):
     lid = FRIEZE + CORNICE
     plate("Top", dark_wood, [(-half + 0.008, lid, BACK), (half - 0.008, lid, BACK), (half - 0.008, lid, front - 0.012),
                              (-half + 0.008, lid, front - 0.012)], (0, 1, 0), (1, 0, 0))
-    # Collision: plinth and drawers, back, sides and the top. The interior stays open.
+    # Collision: plinth and drawers, back, sides, partitions and the top. The shelves above
+    # have their own, and the space between stays open.
     solid((0, DOOR_LOW / 2, (BACK + FRONT + T) / 2), (width, DOOR_LOW, FRONT + T - BACK))
+    solid((0, FLOOR / 2, (BACK + FRONT) / 2), (width, FLOOR, FRONT - BACK))
+    for x in bounds:
+        solid((x, (FLOOR + CEIL) / 2, (BACK + FRONT) / 2), (0.02, CEIL - FLOOR, FRONT - BACK))
     solid((0, (FLOOR + CEIL) / 2, BACK + 0.006), (width, CEIL - FLOOR, 0.012))
     for s in (-1, 1):
         solid((s * (half - SIDE / 2), (FLOOR + CEIL) / 2, (BACK + FRONT) / 2), (SIDE, CEIL - FLOOR, FRONT - BACK))

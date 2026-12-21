@@ -102,7 +102,7 @@ def workbench(x, z, length=5.21, depth=1.308):
     lathe("Vice screw", metal, (vx, top + 0.1, vz + 0.06), (vx, top + 0.1, vz + 0.18), [(0, 0.016), (1, 0.016)], 8)
     lathe("Vice handle", metal, (vx - 0.15, top + 0.1, vz + 0.17), (vx + 0.15, top + 0.1, vz + 0.17),
           [(0, 0.016), (0.06, 0.009), (0.94, 0.009), (1, 0.016)], 8)
-    solid((x, 0.6, z), (length + 0.29, 1.2, depth + 0.11))
+    solid((x, 0.585, z), (length + 0.29, 1.17, depth + 0.11))
 
 
 def oil(x, y, z, h, spec):

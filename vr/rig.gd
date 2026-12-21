@@ -3,17 +3,24 @@ extends Node3D
 ## siblings of the player so walking and turning never move dropped items.
 
 const Hand := preload("hand.gd")
+const Carry := preload("carry.gd")
 const Pickup := preload("pickup.gd")
+const Loot := preload("loot.gd")
+const Ammo := preload("ammo.gd")
 const Ribbon := preload("ribbon.gd")
 const Watch := preload("watch.gd")
 const Pack := preload("pack.gd")
 const PackMenu := preload("pack_menu.gd")
+const MAG := preload("props/finds/mag.glb")
+const SHELL := preload("props/finds/shell.glb")
 const ACCESSORIES := [preload("props/rill/Rill-04.glb"), preload("props/kestrel/Kestrel-07.glb")]
 const REACH := 1.0
-const NAMES := ["kite", "jackal", "rill", "kestrel"]
+const NAMES := ["kite", "jackal", "rill", "kestrel", "rounds", "shells", "bandage", "beans", "mag", "shell"]
 const EMPTY := -1
 const RILL := 2
 const KESTREL := 3
+# The grips for a magazine and for a shell.
+const FEEDS := [8, 9]
 # Machete blade in the hand's frame, from just past the guard to the tip.
 const BLADE_BASE := Vector3(0., 0., -.11)
 const BLADE_TIP := Vector3(0., .017, -.434)
@@ -23,10 +30,32 @@ const SWING := 2.2
 const KNOB_REACH := .12
 # A packed item belongs to neither hand.
 const STORED := 2
-# A hand this close to a hip holsters or draws. Hips hang from the head's height and heading.
-const HIP_REACH := .17
+# The belt hangs under the head and turns with the body. tools/finds.py models it with the
+# holster, the scabbard and the ammo pouch at these places, in the body's frame.
+const BELT := preload("props/finds/belt.glb")
 const HIP_DROP := .7
-const HIP_SIDE := .2
+const HIP := Vector3(.2, 0., -.06)
+const POUCH := Vector3(-.085, -.01, -.136)
+# A hand this close to a hip or the pouch reaches what is there.
+const HIP_REACH := .17
+const POUCH_REACH := .13
+# The head can turn this far (radians) before the body and the belt follow.
+const TWIST := .7
+# Behind either shoulder, where the shotgun is slung.
+const SHOULDER := Vector3(.17, -.08, .16)
+const SHOULDER_REACH := .24
+enum {NOWHERE, HOLSTER, SHEATH, BACK, AMMO}
+# Ammo held this close to where it goes in loads the gun. Shells go in one at a time.
+const LOAD_REACH := .1
+const SHELL_TIME := .42
+# The end of a magazine and of a shell that meets the gun, in the hand's frame.
+const FEED_TIP := [Vector3(0., .05, 0.), Vector3(0., 0., -.02)]
+# Holding a bandage to the other forearm this long patches you up by this much.
+const FOREARM := Vector3(0., 0., .09)
+const WRAP_REACH := .13
+const WRAP_TIME := 1.4
+const HEAL := 45.
+const WRAP := preload("audio/wrap.wav")
 
 class Fit:
     var offset: Transform3D
@@ -43,12 +72,14 @@ var poses: Array[Dictionary] = []
 var hands: Array[Hand] = []
 var items: Array[Node3D] = []
 @onready var head: XRCamera3D = $"../Head"
-@onready var pickups: Array[Pickup] = [%Kite, %Jackal]
+# Everything a hand can take. finds.gd adds what it puts out.
+@onready var pickups: Array[Carry] = [%Kite, %Jackal]
 @onready var weather: Weather = %Weather
-var held: Array[Pickup] = [null, null]
+@onready var vitals: Node = $"../Head/Vitals"
+var held: Array[Carry] = [null, null]
 var doors: Array[Node3D] = [null, null]
 var hints: Array[Ribbon] = []
-var grip_down := [false, false]
+var grip_down: Array[bool] = [false, false]
 var pressed := [false, false]
 var lost := Vector2.ZERO
 var support := EMPTY
@@ -65,7 +96,21 @@ var watch: Watch
 var pack := Pack.new()
 var menu: PackMenu
 var holster: Pickup
+var slung: Pickup
 var sheath: Node3D
+var belt: Node3D
+# Which way the body faces, in the origin's frame.
+var heading := 0.
+# Loose rounds in the pouch, and the ammo each hand has taken out of it (a gun's kind).
+var ammo := Ammo.new()
+var feed: Array[int] = [EMPTY, EMPTY]
+var feed_wait := 0.
+var parts: Array[Array] = []
+var in_pouch: Array[Node3D] = []
+var wrapping := 0.
+var cloth := AudioStreamPlayer3D.new()
+var rattle := AudioStreamPlayer3D.new()
+var near: Array[int] = [NOWHERE, NOWHERE]
 
 func _ready() -> void:
     set_process(false)
@@ -114,6 +159,37 @@ func prepare() -> void:
     sheath.top_level = true
     add_child(sheath)
     _prepare_glb(sheath)
+    belt = _model(BELT)
+    belt.top_level = true
+    add_child(belt)
+    # What shows at the mouth of the pouch, and what comes out of it into each hand.
+    var place := Transform3D(Basis(Vector3.UP, .1), POUCH + Vector3(0., -.02, 0.))
+    in_pouch = [_model(MAG), _model(SHELL), _model(SHELL)]
+    in_pouch[0].transform = place * Transform3D(Basis(Vector3.UP, .06), Vector3(-.029, .004, 0.))
+    for i in 2:
+        in_pouch[i + 1].transform = place * Transform3D(Basis(Vector3.RIGHT, -PI / 2.), Vector3(.017 + .024 * i, .012, 0.))
+    for part in in_pouch:
+        belt.add_child(part)
+    for i in 2:
+        parts.append([_model(MAG), _model(SHELL)])
+        for part: Node3D in parts[i]:
+            part.hide()
+            hands[i].add_child(part)
+    cloth.stream = WRAP
+    cloth.volume_db = -8.
+    add_child(cloth)
+    rattle.stream = Pickup.FEED[1]
+    rattle.volume_db = -10.
+    add_child(rattle)
+    _turn_body(INF)
+    _hips()
+
+func _model(scene: PackedScene) -> Node3D:
+    var art: Node3D = scene.instantiate()
+    var mesh: MeshInstance3D = art.get_node("Display")
+    mesh.material_override = Loot.surface()
+    mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    return art
 
 func _prepare_glb(item: Node3D) -> void:
     # The supplied GLBs keep all their artwork and markers under one root.
@@ -159,7 +235,7 @@ func _pressed(button: StringName, index: int) -> void:
     if button == &"ax_button":
         if held[index]:
             held[index].animate_cycle()
-        elif support != index:
+        elif support != index and feed[index] == EMPTY:
             cycle(index)
     elif button == &"by_button" and index == 1 and active == RILL:
         _set_torch(not beam.visible)
@@ -169,7 +245,7 @@ func cycle(index: int) -> void:
     if active == EMPTY:
         active = RILL
     elif index == side:
-        active = active + 1 if active + 1 < NAMES.size() else EMPTY
+        active = active + 1 if active < KESTREL else EMPTY
     side = index
     for item in items:
         item.visible = false
@@ -197,6 +273,8 @@ func _process(delta: float) -> void:
     update_visuals(delta, Vector2(controllers[0].get_float("grip"), controllers[1].get_float("grip")),
         Vector2(controllers[0].get_float("trigger"), controllers[1].get_float("trigger")))
     _slash(delta)
+    _turn_body(delta)
+    _hips()
 
 ## Cut anything on the enemy layer that the machete passes through quickly.
 func _slash(delta: float) -> void:
@@ -232,6 +310,9 @@ func update_visuals(delta: float, squeeze: Vector2, touch: Vector2) -> void:
     if active != EMPTY:
         items[active-RILL].visible = showing
         items[active-RILL].transform = primary.transform
+        if feed[side] != EMPTY:
+            # Both hands are busy with the gun. The torch lights the way from the chest.
+            items[active-RILL].global_transform = body() * Transform3D(Basis(Vector3.RIGHT, -.12), Vector3(-.09, -.3, -.12))
     for i in 2:
         var hand := hands[i]
         if not hand.visible:
@@ -243,14 +324,17 @@ func update_visuals(delta: float, squeeze: Vector2, touch: Vector2) -> void:
         if held[i]:
             var item := held[i]
             item.global_transform = hand.global_transform
-            var fit: Fit = poses[item.kind].Primary[i]
+            var fit: Fit = poses[item.pose].Primary[i]
+            hand.pose(free, ease, fit.offset, fit.flex, 1.)
+        elif feed[i] != EMPTY:
+            var fit: Fit = poses[FEEDS[feed[i]]].Primary[i]
             hand.pose(free, ease, fit.offset, fit.flex, 1.)
         elif showing and i == side:
             var fit: Fit = poses[active].Primary[i]
             hand.pose(free, ease, fit.offset, fit.flex, 1.)
         elif support == i:
             var item := held[1-i]
-            var fit: Fit = poses[item.kind].Secondary[i]
+            var fit: Fit = poses[item.pose].Secondary[i]
             var target := hand.global_transform.affine_inverse() * item.contact.global_transform
             hand.pose(free, ease, target * fit.offset, fit.flex, 1.)
         else:
@@ -260,9 +344,9 @@ func _buzz(i: int, strength: float, duration: float) -> void:
     if haptics:
         controllers[i].trigger_haptic_pulse(&"haptic", 0., strength, duration, 0.)
 
-func _candidate(hand: Hand) -> Pickup:
+func _candidate(hand: Hand) -> Carry:
     # Prefer pointing at the marker. Within palm reach direction is optional.
-    var best: Pickup
+    var best: Carry
     var score := INF
     var start := hand.global_position
     for item in pickups:
@@ -296,27 +380,75 @@ func _candidate(hand: Hand) -> Pickup:
         best = item
     return best
 
-## The right (pistol) or left (machete) hip: beside and below the head, facing where it faces.
+## Turn the body after the head: at once past TWIST, and slowly the rest of the way.
+func _turn_body(delta: float) -> void:
+    var look := global_basis.inverse() * head.global_basis
+    # The crown points ahead when the player looks straight down at the belt.
+    var ahead := Vector2(-look.z.x, -look.z.z) + Vector2(look.y.x, look.y.z) * look.z.y
+    if ahead.length() < .1:
+        return
+    var off := angle_difference(heading, atan2(-ahead.x, -ahead.y))
+    var kept := clampf(off, -TWIST, TWIST) * exp(-delta * 1.4)
+    heading = wrapf(heading + off - kept, -PI, PI)
+
+## The body's frame: at the head, upright, facing where the body does.
+func body() -> Transform3D:
+    return Transform3D(global_basis.orthonormalized() * Basis(Vector3.UP, heading), head.global_position)
+
+## The right (pistol) or left (machete) hip.
 func hip(right: bool) -> Transform3D:
-    var forward := -head.global_basis.z
-    forward.y = 0.
-    forward = forward.normalized() if forward.length() > .01 else Vector3.FORWARD
-    var body := Basis.looking_at(forward, Vector3.UP)
-    var at := head.global_position + body.x * (HIP_SIDE if right else -HIP_SIDE) + Vector3(0., -HIP_DROP, 0.) + forward * .06
-    return Transform3D(body, at)
+    var at := body()
+    return Transform3D(at.basis, at * (Vector3(HIP.x if right else -HIP.x, HIP.y - HIP_DROP, HIP.z)))
 
 func near_hip(point: Vector3, right: bool) -> bool:
     return point.distance_to(hip(right).origin) < HIP_REACH
 
+func pouch_at() -> Vector3:
+    return body() * (POUCH + Vector3(0., -HIP_DROP, 0.))
+
+## Behind either shoulder.
+func near_shoulder(point: Vector3) -> bool:
+    var p := body().affine_inverse() * point
+    return p.z > .03 and Vector3(absf(p.x), p.y, p.z).distance_to(SHOULDER) < SHOULDER_REACH
+
+## What an empty hand at `point` would take from the belt or the back. `gun` is what the other
+## hand holds, if it is a gun that takes ammo.
+func _reach(point: Vector3, gun: Pickup) -> int:
+    var best := NOWHERE
+    var nearest := INF
+    var right := point.distance_to(hip(true).origin)
+    var left := point.distance_to(hip(false).origin)
+    var pouch := point.distance_to(pouch_at())
+    if holster and right < HIP_REACH:
+        best = HOLSTER
+        nearest = right
+    if active != KESTREL and left < minf(HIP_REACH, nearest):
+        best = SHEATH
+        nearest = left
+    # A shotgun held low can bring its pump nearer than the pouch.
+    if gun and pouch < minf(POUCH_REACH, nearest) and not (gun.slider and point.distance_to(gun.contact.global_position) < pouch):
+        best = AMMO
+    if best == NOWHERE and slung and near_shoulder(point):
+        best = BACK
+    return best
+
 func put_in_holster(item: Pickup) -> void:
     holster = item
-    item.owner_hand = STORED
-    item.freeze = true
-    item.collision_layer = 0
-    item.collision_mask = 0
+    item.store(STORED)
     item.display.show()
-    item._sound(Pickup.TOUCH)
     _hips()
+
+## The shotgun goes over the shoulder, out of sight behind the player.
+func sling(item: Pickup) -> void:
+    slung = item
+    item.store(STORED)
+    item.hide()
+
+func unsling(i: int) -> void:
+    slung.show()
+    held[i] = slung
+    slung.take(i, hands[i].global_transform)
+    slung = null
 
 func draw_machete(i: int) -> void:
     for item in items:
@@ -329,8 +461,14 @@ func sheathe() -> void:
     for item in items:
         item.visible = false
 
-## Keep the holstered pistol and the sheathed machete on the hips. Barrels and blades hang down.
+## Keep the belt round the waist, with the pistol in its holster and the machete in its
+## scabbard. Barrels and blades hang down.
 func _hips() -> void:
+    var at_waist := body()
+    belt.global_transform = Transform3D(at_waist.basis, at_waist.origin + Vector3(0., -HIP_DROP, 0.))
+    in_pouch[0].visible = ammo.rounds[0] > 0
+    in_pouch[1].visible = ammo.rounds[1] > 0
+    in_pouch[2].visible = ammo.rounds[1] > 1
     var down := Basis(Vector3.RIGHT, -PI / 2.)
     if holster:
         var at := hip(true)
@@ -343,30 +481,111 @@ func _hips() -> void:
 ## Is a hand at the chest or stomach, where letting go packs what it holds?
 func at_chest(point: Vector3) -> bool:
     var top := head.global_position
-    var forward := -head.global_basis.z
-    forward.y = 0.
-    forward = forward.normalized() if forward.length() > .01 else Vector3.FORWARD
-    var middle := top + forward * .08
+    var middle := top - body().basis.z * .08
     var across := Vector2(point.x - middle.x, point.z - middle.z).length()
     return across < .26 and point.y < top.y - .16 and point.y > top.y - .78
 
-func _stow(i: int, item: Pickup) -> void:
+func _stow(i: int, item: Carry) -> void:
     pack.add(item)
-    item.owner_hand = STORED
-    item.freeze = true
-    item.collision_layer = 0
-    item.collision_mask = 0
-    item._sound(Pickup.TOUCH)
+    item.store(STORED)
     item.hide()
     _buzz(i, .45, .05)
     if menu.is_open:
         _refresh_pack()
 
+## Tip a box of ammo into the pouch. False if some of it would not fit.
+func _pocket(i: int, item: Loot) -> bool:
+    var taken: int = ammo.add(item.kind, item.amount)
+    item.amount -= taken
+    if taken > 0:
+        rattle.global_position = pouch_at()
+        if haptics:
+            rattle.play()
+        _buzz(i, .45, .05)
+    if item.amount > 0:
+        return false
+    %Finds.use_up(item)
+    return true
+
+## No room: two short knocks.
+func _refuse(i: int) -> void:
+    _buzz(i, .5, .03)
+    get_tree().create_timer(.09).timeout.connect(_buzz.bind(i, .5, .03))
+
+## The gun in a hand, if there is one.
+func _gun(i: int) -> Pickup:
+    return held[i] as Pickup
+
+## Take ammo for the other hand's gun out of the pouch.
+func _draw_ammo(i: int) -> void:
+    var gun := _gun(1 - i)
+    if ammo.rounds[gun.kind] <= 0:
+        _refuse(i)
+        return
+    feed[i] = gun.kind
+    feed_wait = 0.
+    parts[i][gun.kind].show()
+    gun._sound(Carry.TOUCH)
+    _buzz(i, .3, .03)
+
+func _drop_ammo(i: int) -> void:
+    if feed[i] == EMPTY:
+        return
+    parts[i][feed[i]].hide()
+    feed[i] = EMPTY
+
+## Ammo in a hand loads the gun in the other when it is held to it. Letting go puts it back.
+func _load(i: int, delta: float) -> void:
+    var gun := _gun(1 - i)
+    var kind := feed[i]
+    if not grip_down[i] or not gun or gun.kind != kind:
+        _drop_ammo(i)
+        return
+    feed_wait = maxf(0., feed_wait - delta)
+    parts[i][kind].visible = feed_wait <= SHELL_TIME * .5
+    var tip := hands[i].to_global(FEED_TIP[kind])
+    if feed_wait > 0. or tip.distance_to(gun.to_global(Pickup.PORT[kind])) > LOAD_REACH:
+        return
+    var taken := gun.reload(mini(ammo.rounds[kind], Pickup.HOLDS[kind] if kind == 0 else 1))
+    if taken == 0:
+        return
+    ammo.take(kind, taken)
+    feed_wait = SHELL_TIME
+    _buzz(i, .6, .05)
+    _buzz(1 - i, .4, .04)
+    # A magazine stays in the gun. Shells keep coming until the tube or the pouch says stop.
+    if kind == 0 or ammo.rounds[kind] <= 0 or gun.loaded >= Pickup.HOLDS[kind]:
+        _drop_ammo(i)
+
+## A bandage held to the other forearm patches the player up.
+func _bandage(i: int, item: Loot, delta: float) -> void:
+    var arm := hands[1 - i]
+    var on: bool = arm.visible and vitals.health < vitals.MAX and not vitals.is_down() \
+        and item.global_position.distance_to(arm.to_global(FOREARM)) < WRAP_REACH
+    if not on:
+        wrapping = 0.
+        cloth.stop()
+        return
+    if wrapping == 0. and haptics:
+        cloth.global_position = item.global_position
+        cloth.play()
+    var was := wrapping
+    wrapping += delta
+    if int(was / .2) != int(wrapping / .2):
+        _buzz(i, .25, .03)
+        _buzz(1 - i, .25, .03)
+    if wrapping >= WRAP_TIME:
+        wrapping = 0.
+        vitals.heal(HEAL)
+        held[i] = null
+        %Finds.use_up(item)
+        _buzz(1 - i, .5, .08)
+
 ## Out of the pack into the right hand, chosen on the watch.
 func _take_out(index: int) -> void:
-    if index >= pack.items.size() or held[1] or doors[1]:
+    if index >= pack.items.size() or held[1] or doors[1] or feed[1] != EMPTY:
         return
-    var item: Pickup = pack.items[index]
+    var item: Carry = pack.items[index]
     pack.remove(item)
     item.show()
     held[1] = item
@@ -378,8 +597,8 @@ func _refresh_pack() -> void:
     var names := []
     var slots := []
     for item in pack.items:
-        names.append(Pack.title(item))
-        slots.append(Pack.size_of(item))
+        names.append(item.title)
+        slots.append(item.slots)
     menu.refresh(names, slots, pack.used(), pack.room)
 
 func open_pack() -> void:
@@ -393,11 +612,14 @@ func _close_pack() -> void:
 
 ## The watch's time and load, the tap that opens the pack, and pointing while it is open.
 func _watch(_delta: float) -> void:
-    watch.show_status(int(weather.minutes), weather.kind(), pack.used(), pack.room)
+    # Rounds in the gun and in the pouch while a gun is out, and the pack otherwise.
+    var gun := _gun(1) if _gun(1) else _gun(0)
+    var note := "%d | %d" % [gun.loaded, ammo.rounds[gun.kind]] if gun else "PACK %d/%d" % [pack.used(), pack.room]
+    watch.show_status(int(weather.minutes), weather.kind(), note, vitals.health / vitals.MAX)
     var right := hands[1]
     if not right.visible or not hands[0].visible:
         return
-    var empty := not held[1] and not doors[1] and not (side == 1 and active != EMPTY)
+    var empty := not held[1] and not doors[1] and feed[1] == EMPTY and not (side == 1 and active != EMPTY)
     var relaxed := controllers[1].get_float(&"grip") < .3 and controllers[1].get_float(&"trigger") < .3
     if watch.tapped(right.index_tip()) and empty and (relaxed or menu.is_open):
         if menu.is_open:
@@ -465,10 +687,33 @@ func _move_support(i: int, fresh: bool) -> bool:
             _buzz(i, .38, .045)
     return true
 
+## Where a released thing goes: its place on the belt or back, the pouch, the pack or the floor.
+func _put_away(i: int, item: Carry) -> void:
+    var at := hands[i].global_position
+    if wrapping > 0.:
+        wrapping = 0.
+        cloth.stop()
+    if item == %Kite and not holster and near_hip(at, true):
+        put_in_holster(item)
+        _buzz(i, .4, .04)
+    elif item == %Jackal and not slung and near_shoulder(at):
+        sling(item)
+        _buzz(i, .4, .04)
+    elif at_chest(at) and item is Loot and item.is_ammo():
+        if not _pocket(i, item):
+            _refuse(i)
+            item.drop(head.global_position, lost[i] == 0.)
+    elif at_chest(at) and pack.fits(item):
+        _stow(i, item)
+    else:
+        if at_chest(at):
+            _refuse(i)
+        item.drop(head.global_position, lost[i] == 0.)
+
 func _physics_process(delta: float) -> void:
     for item in pickups:
         item.tick(delta)
-    var fresh := [false, false]
+    var fresh: Array[bool] = [false, false]
     for i in 2:
         _track_hand(i)
         var hand := hands[i]
@@ -481,12 +726,18 @@ func _physics_process(delta: float) -> void:
                 _let_go(i)
             if support == i:
                 _detach()
+            _drop_ammo(i)
             if item:
                 item.display.hide()
                 if lost[i] > .45:
                     _detach()
-                    item.drop(head.global_position, false)
                     held[i] = null
+                    # The cameras lose a hand behind the back. It was slinging the shotgun.
+                    if item == %Jackal and not slung and near_shoulder(hand.global_position):
+                        item.display.show()
+                        sling(item)
+                    else:
+                        item.drop(head.global_position, false)
             continue
         var squeeze := controllers[i].get_float(&"grip")
         var trigger := controllers[i].get_float(&"trigger")
@@ -505,26 +756,23 @@ func _physics_process(delta: float) -> void:
             pressed[i] = trigger >= .64 or (pressed[i] and trigger > .26)
             lost[i] = 0.
             continue
+        if feed[i] != EMPTY:
+            _load(i, delta)
+            pressed[i] = trigger >= .64 or (pressed[i] and trigger > .26)
+            lost[i] = 0.
+            continue
         if item:
             item.display.show()
             if not grip_down[i]:
                 _detach()
                 held[i] = null
-                if item.kind == 0 and not holster and near_hip(hand.global_position, true):
-                    put_in_holster(item)
-                    _buzz(i, .4, .04)
-                elif at_chest(hand.global_position) and pack.fits(item):
-                    _stow(i, item)
-                else:
-                    if at_chest(hand.global_position):
-                        # No room: it drops, with a double knock.
-                        _buzz(i, .5, .03)
-                        get_tree().create_timer(.09).timeout.connect(_buzz.bind(i, .5, .03))
-                    item.drop(head.global_position, lost[i] == 0.)
+                _put_away(i, item)
             else:
                 item.follow(hand.global_transform, delta)
                 if not pressed[i] and trigger >= .64 and item.activate():
                     _buzz(i, .66, .065)
+                if item is Loot and item.kind == Loot.BANDAGE:
+                    _bandage(i, item, delta)
         pressed[i] = trigger >= .64 or (pressed[i] and trigger > .26)
         lost[i] = 0.
     _watch(delta)
@@ -532,19 +780,35 @@ func _physics_process(delta: float) -> void:
     # Resolve ownership before either hand can offer the same object again.
     for i in 2:
         var hand := hands[i]
-        if not hand.visible or held[i] or doors[i] or (side == i and active != EMPTY):
+        if not hand.visible or held[i] or doors[i] or feed[i] != EMPTY:
+            continue
+        # A hand with the torch can still fetch ammo. With the machete it can do nothing else.
+        var busy: bool = side == i and active != EMPTY
+        var spot := _reach(hand.global_position, _gun(1 - i))
+        if busy and (spot != AMMO or active != RILL):
+            spot = NOWHERE
+        # A nudge when a hand finds the pouch or the shotgun, so nobody has to look.
+        if spot != near[i] and spot in [AMMO, BACK] and not grip_down[i]:
+            _buzz(i, .16, .02)
+        near[i] = spot
+        if fresh[i] and spot != NOWHERE:
+            match spot:
+                HOLSTER:
+                    held[i] = holster
+                    holster.take(i, hand.global_transform)
+                    holster = null
+                SHEATH:
+                    draw_machete(i)
+                BACK:
+                    unsling(i)
+                AMMO:
+                    _draw_ammo(i)
+            if spot != AMMO:
+                _buzz(i, .36, .04)
+            continue
+        if busy:
             continue
         if _move_support(i, fresh[i]) or (grip_down[i] and not fresh[i]):
-            continue
-        if fresh[i] and holster and near_hip(hand.global_position, true):
-            held[i] = holster
-            holster.take(i, hand.global_transform)
-            holster = null
-            _buzz(i, .36, .04)
-            continue
-        if fresh[i] and active != KESTREL and near_hip(hand.global_position, false):
-            draw_machete(i)
-            _buzz(i, .36, .04)
             continue
         var knob := _knob(i)
         if knob:
