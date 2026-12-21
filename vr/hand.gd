@@ -22,6 +22,7 @@ var socket: Vector3
 var model: Node3D
 var rest_model: Transform3D
 var correction := Transform3D.IDENTITY
+var index_bones: Array[int] = []
 
 static func surface(color: Texture2D, normal: Texture2D, finish: Texture2D, skin: bool) -> ShaderMaterial:
     var material := ShaderMaterial.new()
@@ -47,6 +48,8 @@ func setup(side: int) -> void:
     mesh.material_override = surface(load(path+"_albedo.png"),load(path+"_normal.png"),load(path+"_roughness.png"),true)
     mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     mesh.extra_cull_margin = .22
+    for n in [1, 2, 3]:
+        index_bones.append(skeleton.find_bone("b_%s_index%d" % ["l" if side == 0 else "r", n]))
     var player: AnimationPlayer = model.find_child("AnimationPlayer", true, false)
     var rest := _sample(player.get_animation("Open"))
     var curled := _sample(player.get_animation("Grip"))
@@ -71,6 +74,12 @@ func setup(side: int) -> void:
     model.position = -socket
     rest_model = model.transform
     pose(Vector3.ZERO, 1.0)
+
+## The tip of the index finger in the world: a little past the last joint, along the last bone.
+func index_tip() -> Vector3:
+    var last := (skeleton.global_transform * skeleton.get_bone_global_pose(index_bones[2])).origin
+    var before := (skeleton.global_transform * skeleton.get_bone_global_pose(index_bones[1])).origin
+    return last + (last - before) * .9
 
 func _sample(clip: Animation) -> Dictionary:
     var result := {}

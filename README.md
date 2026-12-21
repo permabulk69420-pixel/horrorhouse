@@ -26,6 +26,9 @@ Walk a couple of steps forward from the gate. Kite and Jackal are on the travel 
 | **B** | Switch the Rill beam on or off when the torch is selected in either hand. The beam starts on the first time the torch appears. |
 | **Y** or **F3** on desktop | Toggle the performance overlay. |
 | **Left stick click** | Run at three times walking speed until you let go of the stick. |
+| **Tap the watch** with the right index finger | Open the pack: point the right hand's laser at an item and pull the trigger to take it out. Tap again or choose Close to shut it. The watch shows the time and how full the pack is. |
+| **Let go at your chest** | Pack what that hand holds, if it fits. Kite takes 1 of the 6 slots and Jackal 2. A full pack drops it with a double knock. |
+| **Let go of Kite at your right hip** | Holster it. Grip at the hip to draw. The machete hangs on the left hip whenever it is not in a hand: grip there to draw it, and grip there again with it to put it back. |
 | **Grip** on a wardrobe knob | Hold and pull to swing the door. Let go and it coasts. Locked doors rattle and stay shut. |
 | **Left stick click** or **F4** on desktop | While the overlay is open, toggle room culling for a comparison. Closing the overlay restores culling. |
 

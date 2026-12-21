@@ -5,6 +5,9 @@ extends Node3D
 const Hand := preload("hand.gd")
 const Pickup := preload("pickup.gd")
 const Ribbon := preload("ribbon.gd")
+const Watch := preload("watch.gd")
+const Pack := preload("pack.gd")
+const PackMenu := preload("pack_menu.gd")
 const ACCESSORIES := [preload("props/rill/Rill-04.glb"), preload("props/kestrel/Kestrel-07.glb")]
 const REACH := 1.0
 const NAMES := ["kite", "jackal", "rill", "kestrel"]
@@ -18,6 +21,14 @@ const BLADE_TIP := Vector3(0., .017, -.434)
 const SWING := 2.2
 # A free hand this close to a wardrobe knob takes the door instead of a pickup.
 const KNOB_REACH := .12
+# A packed item belongs to neither hand.
+const STORED := 2
+# The watch starts the night at 22:00 and keeps real time for now.
+const NIGHTFALL := 22. * 60.
+# A hand this close to a hip holsters or draws. Hips hang from the head's height and heading.
+const HIP_REACH := .17
+const HIP_DROP := .7
+const HIP_SIDE := .2
 
 class Fit:
     var offset: Transform3D
@@ -51,6 +62,12 @@ var beam: SpotLight3D
 var last_tip := Vector3.INF
 var swing_cool := 0.
 var emitter: StandardMaterial3D
+var watch: Watch
+var pack := Pack.new()
+var menu: PackMenu
+var clock := NIGHTFALL
+var holster: Pickup
+var sheath: Node3D
 
 func _ready() -> void:
     set_process(false)
@@ -81,12 +98,24 @@ func prepare() -> void:
             var pair: Array = library[NAMES[i]][marker]
             solutions[marker] = [Fit.new(pair[0]), Fit.new(pair[1])]
         poses.append(solutions)
+    watch = Watch.new()
+    hands[0].model.add_child(watch)
+    menu = PackMenu.new()
+    menu.name = "Pack"
+    add_child(menu)
+    menu.chosen.connect(_take_out)
+    menu.dismissed.connect(_close_pack)
     for scene in ACCESSORIES:
         var item: Node3D = scene.instantiate()
         item.visible = false
         add_child(item)
         items.append(item)
         _prepare_glb(item)
+    # The machete on the left hip whenever it is not in a hand.
+    sheath = ACCESSORIES[KESTREL - RILL].instantiate()
+    sheath.top_level = true
+    add_child(sheath)
+    _prepare_glb(sheath)
 
 func _prepare_glb(item: Node3D) -> void:
     # The supplied GLBs keep all their artwork and markers under one root.
@@ -269,6 +298,120 @@ func _candidate(hand: Hand) -> Pickup:
         best = item
     return best
 
+## The right (pistol) or left (machete) hip: beside and below the head, facing where it faces.
+func hip(right: bool) -> Transform3D:
+    var forward := -head.global_basis.z
+    forward.y = 0.
+    forward = forward.normalized() if forward.length() > .01 else Vector3.FORWARD
+    var body := Basis.looking_at(forward, Vector3.UP)
+    var at := head.global_position + body.x * (HIP_SIDE if right else -HIP_SIDE) + Vector3(0., -HIP_DROP, 0.) + forward * .06
+    return Transform3D(body, at)
+
+func near_hip(point: Vector3, right: bool) -> bool:
+    return point.distance_to(hip(right).origin) < HIP_REACH
+
+func put_in_holster(item: Pickup) -> void:
+    holster = item
+    item.owner_hand = STORED
+    item.freeze = true
+    item.collision_layer = 0
+    item.collision_mask = 0
+    item.display.show()
+    item._sound(Pickup.TOUCH)
+    _hips()
+
+func draw_machete(i: int) -> void:
+    for item in items:
+        item.visible = false
+    active = KESTREL
+    side = i
+
+func sheathe() -> void:
+    active = EMPTY
+    for item in items:
+        item.visible = false
+
+## Keep the holstered pistol and the sheathed machete on the hips. Barrels and blades hang down.
+func _hips() -> void:
+    var down := Basis(Vector3.RIGHT, -PI / 2.)
+    if holster:
+        var at := hip(true)
+        holster.global_transform = Transform3D(at.basis * down * Basis(Vector3.FORWARD, -.12), at.origin)
+    sheath.visible = active != KESTREL
+    if sheath.visible:
+        var at := hip(false)
+        sheath.global_transform = Transform3D(at.basis * Basis(Vector3.RIGHT, -PI / 2. + .3) * Basis(Vector3.FORWARD, .12), at.origin)
+
+## Is a hand at the chest or stomach, where letting go packs what it holds?
+func at_chest(point: Vector3) -> bool:
+    var top := head.global_position
+    var forward := -head.global_basis.z
+    forward.y = 0.
+    forward = forward.normalized() if forward.length() > .01 else Vector3.FORWARD
+    var middle := top + forward * .08
+    var across := Vector2(point.x - middle.x, point.z - middle.z).length()
+    return across < .26 and point.y < top.y - .16 and point.y > top.y - .78
+
+func _stow(i: int, item: Pickup) -> void:
+    pack.add(item)
+    item.owner_hand = STORED
+    item.freeze = true
+    item.collision_layer = 0
+    item.collision_mask = 0
+    item._sound(Pickup.TOUCH)
+    item.hide()
+    _buzz(i, .45, .05)
+    if menu.is_open:
+        _refresh_pack()
+
+## Out of the pack into the right hand, chosen on the watch.
+func _take_out(index: int) -> void:
+    if index >= pack.items.size() or held[1] or doors[1]:
+        return
+    var item: Pickup = pack.items[index]
+    pack.remove(item)
+    item.show()
+    held[1] = item
+    item.take(1, hands[1].global_transform)
+    _buzz(1, .36, .04)
+    _close_pack()
+
+func _refresh_pack() -> void:
+    var names := []
+    var slots := []
+    for item in pack.items:
+        names.append(Pack.title(item))
+        slots.append(Pack.size_of(item))
+    menu.refresh(names, slots, pack.used(), pack.room)
+
+func open_pack() -> void:
+    _refresh_pack()
+    menu.open(head.global_transform)
+    _buzz(0, .3, .03)
+
+func _close_pack() -> void:
+    if menu.is_open:
+        menu.close()
+
+## The watch's time and load, the tap that opens the pack, and pointing while it is open.
+func _watch(delta: float) -> void:
+    clock += delta / 60.
+    watch.show_status(int(clock), pack.used(), pack.room)
+    var right := hands[1]
+    if not right.visible or not hands[0].visible:
+        return
+    var empty := not held[1] and not doors[1] and not (side == 1 and active != EMPTY)
+    var relaxed := controllers[1].get_float(&"grip") < .3 and controllers[1].get_float(&"trigger") < .3
+    if watch.tapped(right.index_tip()) and empty and (relaxed or menu.is_open):
+        if menu.is_open:
+            _close_pack()
+        else:
+            open_pack()
+    if menu.is_open:
+        menu.point(right.global_position, -right.global_basis.z, controllers[1].get_float(&"trigger") >= .64)
+        if head.global_position.distance_to(menu.global_position) > 1.8:
+            _close_pack()
+
 ## The nearest wardrobe knob within reach of a hand, if any.
 func _knob(i: int) -> Node3D:
     var best: Node3D
@@ -352,6 +495,9 @@ func _physics_process(delta: float) -> void:
         var trigger := controllers[i].get_float(&"trigger")
         fresh[i] = not grip_down[i] and squeeze >= .56
         grip_down[i] = fresh[i] or (grip_down[i] and squeeze > .24)
+        if side == i and active == KESTREL and fresh[i] and near_hip(hand.global_position, false):
+            sheathe()
+            _buzz(i, .4, .04)
         if doors[i]:
             if not grip_down[i] or not is_instance_valid(doors[i]):
                 _let_go(i)
@@ -366,20 +512,42 @@ func _physics_process(delta: float) -> void:
             item.display.show()
             if not grip_down[i]:
                 _detach()
-                item.drop(head.global_position, lost[i] == 0.)
                 held[i] = null
+                if item.kind == 0 and not holster and near_hip(hand.global_position, true):
+                    put_in_holster(item)
+                    _buzz(i, .4, .04)
+                elif at_chest(hand.global_position) and pack.fits(item):
+                    _stow(i, item)
+                else:
+                    if at_chest(hand.global_position):
+                        # No room: it drops, with a double knock.
+                        _buzz(i, .5, .03)
+                        get_tree().create_timer(.09).timeout.connect(_buzz.bind(i, .5, .03))
+                    item.drop(head.global_position, lost[i] == 0.)
             else:
                 item.follow(hand.global_transform, delta)
                 if not pressed[i] and trigger >= .64 and item.activate():
                     _buzz(i, .66, .065)
         pressed[i] = trigger >= .64 or (pressed[i] and trigger > .26)
         lost[i] = 0.
+    _watch(delta)
+    _hips()
     # Resolve ownership before either hand can offer the same object again.
     for i in 2:
         var hand := hands[i]
         if not hand.visible or held[i] or doors[i] or (side == i and active != EMPTY):
             continue
         if _move_support(i, fresh[i]) or (grip_down[i] and not fresh[i]):
+            continue
+        if fresh[i] and holster and near_hip(hand.global_position, true):
+            held[i] = holster
+            holster.take(i, hand.global_transform)
+            holster = null
+            _buzz(i, .36, .04)
+            continue
+        if fresh[i] and active != KESTREL and near_hip(hand.global_position, false):
+            draw_machete(i)
+            _buzz(i, .36, .04)
             continue
         var knob := _knob(i)
         if knob:
