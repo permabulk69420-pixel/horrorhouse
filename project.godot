@@ -33,3 +33,30 @@ openxr/reference_space=2
 openxr/foveation_level=2
 openxr/foveation_eye_tracked=false
 shaders/enabled=true
+
+[shader_globals]
+
+daylight={
+"type": "float",
+"value": 0.0
+}
+flash={
+"type": "float",
+"value": 0.0
+}
+mist={
+"type": "vec3",
+"value": Vector3(0.015, 0.028, 0.051)
+}
+wet={
+"type": "float",
+"value": 0.0
+}
+exposure={
+"type": "float",
+"value": 1.0
+}
+gloom={
+"type": "float",
+"value": 0.0
+}

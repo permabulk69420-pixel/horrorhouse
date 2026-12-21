@@ -11,6 +11,8 @@ zones = defaultdict(lambda: defaultdict(list))
 bodies = defaultdict(list)
 near_only = defaultdict(set)
 lamps = []
+# Indices into `lamps` that stand in for the night sky at a window. Daylight replaces them.
+night_only = set()
 halos = []
 hinges = {}
 # Hinged zones that the player can swing: opening sign, knob, widest swing and lock.
@@ -86,6 +88,7 @@ def lamp(p, power=8, r=6, shade=(1, 0.45, 0.16), size=0.13, glow=0.6, downlight=
 def skylight(p, inward, power=12, reach=8.6, radius=0.24):
     """A patch of night sky seen through a window, facing into the room."""
     direction = rotate(unit(inward), angle)
+    night_only.add(len(lamps))
     lamps.append((*world(p), *mul((0.245, 0.531, 1.0), power), radius, reach, 1.0, *direction))
 
 

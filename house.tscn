@@ -23,6 +23,7 @@
 [ext_resource type="Script" path="res://vr/vitals.gd" id="16"]
 [ext_resource type="AudioStream" path="res://art/music/roaming_the_desert.ogg" id="17"]
 [ext_resource type="Script" path="res://vr/steps.gd" id="18"]
+[ext_resource type="Script" path="res://vr/weather.gd" id="19"]
 
 [sub_resource type="BoxShape3D" id="TrunkBox"]
 size = Vector3(1.3, 0.8, 0.72)
@@ -48,6 +49,10 @@ script = ExtResource("1")
 
 [node name="Night" type="WorldEnvironment" parent="."]
 environment = SubResource("Night")
+
+[node name="Weather" type="Node3D" parent="."]
+unique_name_in_owner = true
+script = ExtResource("19")
 
 [node name="Trunk" type="StaticBody3D" parent="."]
 position = Vector3(1.04, -0.6, 26.34)

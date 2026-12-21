@@ -18,3 +18,15 @@ https://creativecommons.org/publicdomain/zero/1.0/
 Music: art/music/roaming_the_desert.ogg
 "Roaming the Desert with Brendan Fraser" by oceanking, supplied by the project owner as
 oceanking-roaming-the-desert-with-brendan-fraser-219729.mp3. Trimmed to loop and re-encoded.
+
+Rain: vr/audio/weather/rain.ogg and rain_roof.ogg
+"Rain (loopable)" by Ylmir: https://opengameart.org/content/rain-loopable
+The first loop, re-encoded. The roof version is the same loop muffled.
+
+Thunder: vr/audio/weather/thunder_near.ogg, thunder_mid.ogg and thunder_far.ogg
+"Rain + Long Thunder" by WuxiaScrub: https://opengameart.org/content/rain-long-thunder
+The thunder from 20 seconds in, cut and limited. The middle and far versions are slowed
+and muffled.
+
+License for the rain and thunder: CC0 1.0 Universal (CC0 1.0) Public Domain Dedication
+https://creativecommons.org/publicdomain/zero/1.0/

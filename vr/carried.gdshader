@@ -5,6 +5,11 @@ uniform sampler2D approach : filter_linear, repeat_disable;
 uniform sampler2D cutting : filter_linear, repeat_disable;
 uniform sampler2D station : filter_linear, repeat_disable;
 uniform sampler2D rooms : filter_linear, repeat_disable;
+// The same probes for an overcast day.
+uniform sampler2D approach_day : filter_linear, repeat_disable;
+uniform sampler2D cutting_day : filter_linear, repeat_disable;
+uniform sampler2D station_day : filter_linear, repeat_disable;
+uniform sampler2D rooms_day : filter_linear, repeat_disable;
 uniform sampler2D paint : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D relief : hint_normal, filter_linear_mipmap, repeat_disable;
 uniform sampler2D finish_map : filter_linear_mipmap, repeat_disable;
@@ -17,6 +22,7 @@ varying vec3 ambient;
 varying vec3 gradient_x;
 varying vec3 gradient_y;
 varying vec3 gradient_z;
+#include "res://daylight.gdshaderinc"
 
 // XZ slices are contiguous in Y. Interpolate the two surrounding slices
 // per vertex. Both eyes evaluate the same world-space lighting.
@@ -41,19 +47,25 @@ mat4 field(sampler2D atlas, vec3 p, vec3 cells) {
 void vertex() {
     vec3 p = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
     mat4 light;
+    mat4 day;
     if(p.x < -355.) {
         light = field(station, 2.*p+vec3(896.,2.,-270.), vec3(192.,18.,160.));
+        day = field(station_day, 2.*p+vec3(896.,2.,-270.), vec3(192.,18.,160.));
     } else if(p.x < -72.) {
         light = field(cutting, p+vec3(356.,1.,-50.), vec3(286.,4.,180.));
+        day = field(cutting_day, p+vec3(356.,1.,-50.), vec3(286.,4.,180.));
     } else if(p.z > 32.) {
         light = field(approach, p+vec3(74.,1.,-28.), vec3(124.,4.,108.));
+        day = field(approach_day, p+vec3(74.,1.,-28.), vec3(124.,4.,108.));
     } else {
         light = field(rooms, 2.*p+vec3(102.,2.,120.), vec3(176.,18.,186.));
+        day = field(rooms_day, 2.*p+vec3(102.,2.,120.), vec3(176.,18.,186.));
     }
-    ambient = light[0].rgb;
-    gradient_x = light[1].rgb;
-    gradient_y = light[2].rgb;
-    gradient_z = light[3].rgb;
+    float t = day_amount();
+    ambient = blend_light(light[0].rgb, day[0].rgb) * flash_tint();
+    gradient_x = mix(light[1].rgb, day[1].rgb, t);
+    gradient_y = mix(light[2].rgb, day[2].rgb, t);
+    gradient_z = mix(light[3].rgb, day[3].rgb, t);
 }
 
 vec3 directional(vec3 n) {
@@ -95,5 +107,6 @@ void fragment() {
     rgb *= 1. + .36*(1.-smoothstep(.018,.20,dot(rgb,vec3(.213,.715,.072))));
     // Only loose and held pickups receive extra light from the handheld torch.
     ALBEDO = pickup ? color : vec3(0.);
+    rgb *= exposure;
     EMISSION = rgb / (1. + max(rgb-.75,vec3(0.)));
 }

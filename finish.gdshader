@@ -3,18 +3,23 @@ render_mode ambient_light_disabled, diffuse_lambert, specular_disabled, fog_disa
 
 uniform sampler2D surface : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D irradiance : repeat_disable, filter_linear;
+uniform sampler2D irradiance_day : repeat_disable, filter_linear;
 uniform vec3 gain;
 uniform float polish;
 uniform int mode;
 varying vec3 world_pos;
+varying vec3 day_color;
+#include "res://daylight.gdshaderinc"
 
 void vertex() {
     world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+    day_color = COLOR.a > .5 ? COLOR.rgb : unpack_day(UV2);
 }
 
 void fragment(){
-    vec3 lighting = mix(vec3(1.0), texture(irradiance, UV2).rgb * 3.35526, COLOR.a);
-    vec3 base = COLOR.rgb * 3.0 * gain;
+    vec3 lighting = blend_light(mix(vec3(1.0), texture(irradiance, UV2).rgb * 3.35526, COLOR.a),
+        mix(vec3(1.0), texture(irradiance_day, UV2).rgb * 3.35526, COLOR.a));
+    vec3 base = blend_light(COLOR.rgb, day_color) * 3.0 * gain;
     // Small details are lit per vertex. Folded strips such as the stair runner's noses can
     // be a pixel tall at a distance yet still pick a sharp mip, so their pattern flickers.
     // Blur those textures a little with distance. Lightmapped surfaces stay sharp.
@@ -32,7 +37,9 @@ void fragment(){
     float steady = (1. - bend) * (1. - smoothstep(4., 10., d));
     float rim = pow(1. - clamp(dot(n,eye),0.,1.),3.) * steady;
     vec3 reflection = reflect(-eye,n);
-    float sparkle = pow(max(dot(reflection,normalize(vec3(.133,.639,-.936))),0.),mix(40.,8.,bend)) * steady;
+    // The moon's glint. Overcast days have none.
+    float sparkle = pow(max(dot(reflection,normalize(vec3(.133,.639,-.936))),0.),mix(40.,8.,bend)) * steady
+        * (1. - day_amount());
     // Only lit surfaces catch glints. Unlit metal no longer reflects an imaginary sky.
     col *= 1.+polish*(rim*.39+sparkle*1.85);
     // Bring out dark wood and stair treads without adding a constant haze.
@@ -55,12 +62,13 @@ void fragment(){
     float flame = smoothstep(.04,.35,col.r-col.b);
     float time = TIME * 4.21;
     col.rg *= 1.+(.067*flame+.196*fire)*vec2(1.,.72)*(sin(time)+.49*sin(time*2.16)+.38*cos(time*3.95));
+    col *= flash_tint();
     // Low ground mist outside only. No distance haze down interior corridors.
-    float mist = (1.-smoothstep(-.59,-.12,world_pos.y))*smoothstep(5.,28.,d);
-    float fog = max(mist*.49,smoothstep(27.,64.,d));
+    float low_mist = (1.-smoothstep(-.59,-.12,world_pos.y))*smoothstep(5.,28.,d);
+    float fog = max(low_mist*.49,smoothstep(27.,64.,d));
     // The existing night bake is independent of scene lights. Only the
     // handheld spot adds diffuse light, with its own cone and shadow map.
-    EMISSION = mix(col,vec3(.015,.028,.051),fog);
+    EMISSION = mix(col,mist,fog) * exposure;
     // Small details have prelit vertex colours. Preserve their hue and
     // recover enough reflectance for them to show up under the torch.
     vec3 tint = mix(base / max(.25, max(max(base.r,base.g),base.b)), base, COLOR.a);

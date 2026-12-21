@@ -88,6 +88,7 @@ func material(key):
     if key in ["gilt","porcelain","crystal"]: tex = "ivory" if key != "gilt" else "steel"
     m.set_shader_parameter("surface",load("res://art/"+tex+(".png" if key=="portraits" else ".jpg")))
     m.set_shader_parameter("irradiance",load("res://art/"+lightmap+".png"))
+    m.set_shader_parameter("irradiance_day",load("res://art/"+lightmap+"_day.png"))
     m.set_shader_parameter("gain",vec(info[1]))
     if not key in ["bitumen","slab"]: m.set_shader_parameter("polish",info[2])
     if key in ["gilt","porcelain","crystal","steel"]:

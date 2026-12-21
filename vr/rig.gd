@@ -23,8 +23,6 @@ const SWING := 2.2
 const KNOB_REACH := .12
 # A packed item belongs to neither hand.
 const STORED := 2
-# The watch starts the night at 22:00 and keeps real time for now.
-const NIGHTFALL := 22. * 60.
 # A hand this close to a hip holsters or draws. Hips hang from the head's height and heading.
 const HIP_REACH := .17
 const HIP_DROP := .7
@@ -46,6 +44,7 @@ var hands: Array[Hand] = []
 var items: Array[Node3D] = []
 @onready var head: XRCamera3D = $"../Head"
 @onready var pickups: Array[Pickup] = [%Kite, %Jackal]
+@onready var weather: Weather = %Weather
 var held: Array[Pickup] = [null, null]
 var doors: Array[Node3D] = [null, null]
 var hints: Array[Ribbon] = []
@@ -65,7 +64,6 @@ var emitter: StandardMaterial3D
 var watch: Watch
 var pack := Pack.new()
 var menu: PackMenu
-var clock := NIGHTFALL
 var holster: Pickup
 var sheath: Node3D
 
@@ -394,9 +392,8 @@ func _close_pack() -> void:
         menu.close()
 
 ## The watch's time and load, the tap that opens the pack, and pointing while it is open.
-func _watch(delta: float) -> void:
-    clock += delta / 60.
-    watch.show_status(int(clock), pack.used(), pack.room)
+func _watch(_delta: float) -> void:
+    watch.show_status(int(weather.minutes), weather.kind(), pack.used(), pack.room)
     var right := hands[1]
     if not right.visible or not hands[0].visible:
         return

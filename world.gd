@@ -82,4 +82,5 @@ func _process(_delta: float) -> void:
             item.freeze = false
     var away := smoothstep(29.,65.,p.z)
     $Timbers.volume_db = lerpf(-10.,-64.,away)
-    $Wind.volume_db = lerpf(-64.,-16.,away)
+    # The wind rises in a storm, even close to the house.
+    $Wind.volume_db = lerpf(-64.,-16.,maxf(away, .8*%Weather.storm))
