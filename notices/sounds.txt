@@ -3,6 +3,12 @@ Single shots of a Walther PPQ (Kite) and a Mossberg 500 (Jackal), cut, mixed to 
 limited, from The Free Firearm Sound Library by Ben Jaszczak et al.
 https://opengameart.org/content/the-free-firearm-sound-library
 
+Pump action: vr/audio/guns/pump_*.ogg
+A shotgun being racked, from "Shotgun Reload Sound effects" by zer0_sol, layered with an airsoft
+pump from "Gun reload sounds" by SpringySpringo, cut into the four parts of the stroke:
+https://opengameart.org/content/shotgun-reload-sound-effects
+https://opengameart.org/content/gun-reload-sounds
+
 Footsteps: vr/audio/steps
 Boards, leaves and gravel steps from "Different steps on wood, stone, leaves, gravel and mud"
 by TinyWorlds: https://opengameart.org/content/different-steps-on-wood-stone-leaves-gravel-and-mud

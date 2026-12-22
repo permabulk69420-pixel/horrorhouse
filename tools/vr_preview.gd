@@ -137,10 +137,12 @@ func yard_checks():
             step_input()
         check(large.needs_cycle and not large.activate(), "A second pulse requires a complete animation")
         track(1-side,second.translated_local(large.travel))
-        step_input()
+        for n in 3:
+            step_input()
         check(large.at_end and large.slider.position.is_equal_approx(large.travel), "Slider follows the second hand")
         track(1-side,second)
-        step_input()
+        for n in 3:
+            step_input()
         check(not large.needs_cycle and large.slider.position.is_zero_approx(), "Complete gesture")
         track(1-side,free)
         trackers[1-side].set_input(&"grip",0.)
@@ -148,7 +150,7 @@ func yard_checks():
         check(rig.support==rig.EMPTY and rig.hands[1-side].correction.is_equal_approx(Transform3D.IDENTITY), "Release on separation")
         check(large.activate(), "New pulse after gesture")
         press(side)
-        for n in 32:
+        for n in 36:
             step_input()
         check(not large.needs_cycle and not large.at_end, "One-handed alternate")
         if side == 1:

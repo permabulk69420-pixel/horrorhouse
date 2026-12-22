@@ -14,7 +14,6 @@ enum { WALL, LOOSE, FLESH }
 const FLASH := [Vector2(.14, .075), Vector2(.32, .17)]
 const GLOW := [2.6, 4.2]
 const PUFFS := [5, 10]
-const PELLETS := [0, 6]
 const POOL := 24
 const FLASH_TIME := .05
 const LIGHT_TIME := .075
@@ -140,9 +139,9 @@ func _flame_mesh() -> ArrayMesh:
         st.add_vertex(star[i])
     return st.commit()
 
-## Fire from `start` along `direction`. The shot ends at `destination`, with `normal` set
-## when it hit something, and `struck` saying what kind of thing that was.
-func play(gun: int, start: Vector3, destination: Vector3, normal: Vector3, direction: Vector3, struck: int) -> void:
+## Fire from `start` along `direction`. Each of `marks` is where a round ended (`at`), with
+## `normal` set when it hit something and `struck` saying what kind of thing that was.
+func play(gun: int, start: Vector3, marks: Array[Dictionary], direction: Vector3) -> void:
     kind = gun
     age = 0.
     set_process(true)
@@ -152,7 +151,7 @@ func play(gun: int, start: Vector3, destination: Vector3, normal: Vector3, direc
     sound.pitch_scale = randf_range(.95, 1.05)
     if DisplayServer.get_name() != "headless":
         sound.play()
-    trace.connect_points(start, destination)
+    trace.connect_points(start, marks[0].at)
     var aim := Basis.looking_at(direction, Vector3.UP if absf(direction.y) < .98 else Vector3.BACK)
     var size: Vector2 = FLASH[kind] * randf_range(.85, 1.15)
     flash.transform = Transform3D(aim.rotated(direction, randf() * TAU) * Basis.from_scale(Vector3(size.y, size.y, size.x)), start)
@@ -161,20 +160,21 @@ func play(gun: int, start: Vector3, destination: Vector3, normal: Vector3, direc
     light.position = start + direction * .12
     light.show()
     smoke.burst(start, direction, PUFFS[kind], 12., Vector2(.7, 1.6), Vector2(.6, .9))
-    if normal.length_squared() > .5:
-        var at := destination + normal * .01
-        dust.tint = Color(.3, .03, .02, .65) if struck == FLESH else Color(.42, .38, .32, .4)
-        dust.burst(at, normal, 5 if kind == 0 else 9, 38., Vector2(.3, 1.), Vector2(.4, .7))
-        if struck != FLESH:
-            sparks.burst(at, normal, 10, 60., Vector2(1.4, 3.8), Vector2(.2, .35))
-        if struck == WALL:
-            _hole(destination, normal, .028 if kind == 0 else .02)
-            # Jackal's pellets spread wider the further they travel.
-            var spread := clampf(start.distance_to(destination) * .025, .035, .22)
-            var flat := Basis(Quaternion(Vector3.BACK, normal.normalized()))
-            for i in PELLETS[kind]:
-                var off := Vector2.from_angle(randf() * TAU) * sqrt(randf()) * spread
-                _hole(destination + flat * Vector3(off.x, off.y, 0.), normal, .016)
+    # Blood if any of it hit flesh, or else dust and sparks where the middle of it landed.
+    var main := marks[0]
+    for mark in marks:
+        if mark.struck == FLESH:
+            main = mark
+            break
+    if main.normal.length_squared() > .5:
+        var at: Vector3 = main.at + main.normal * .01
+        dust.tint = Color(.3, .03, .02, .65) if main.struck == FLESH else Color(.42, .38, .32, .4)
+        dust.burst(at, main.normal, 5 if kind == 0 else 9, 38., Vector2(.3, 1.), Vector2(.4, .7))
+        if main.struck != FLESH:
+            sparks.burst(at, main.normal, 10, 60., Vector2(1.4, 3.8), Vector2(.2, .35))
+    for mark in marks:
+        if mark.struck == WALL and mark.normal.length_squared() > .5:
+            _hole(mark.at, mark.normal, .028 if kind == 0 else .018)
     _process(0.)
 
 func _hole(at: Vector3, normal: Vector3, size: float) -> void:

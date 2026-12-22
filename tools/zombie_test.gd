@@ -75,7 +75,7 @@ func test():
     zombie.anim.play("Shamble")
     var away: Vector3 = -forward
     var before: Vector3 = body.at[Body.NECK]
-    zombie.shot(body.at[Body.SPINE].lerp(body.at[Body.NECK], .6), away, 0, 4.)
+    zombie.shot([body.at[Body.SPINE].lerp(body.at[Body.NECK], .6)], away, 0)
     var back := 0.
     var tallest := 0.
     for tick in 72:
@@ -88,7 +88,7 @@ func test():
         print("OK a chest shot knocks it back %.2f m and it stays hunched" % back)
     # A leg gives way.
     var hips: float = body.middle().y
-    zombie.shot(body.at[Body.HIP_L].lerp(body.at[Body.KNEE_L], .6), away, 0, 4.)
+    zombie.shot([body.at[Body.HIP_L].lerp(body.at[Body.KNEE_L], .6)], away, 0)
     var lowest := hips
     for tick in 50:
         await process_frame
@@ -99,7 +99,7 @@ func test():
         print("OK a leg shot drops its hips %.2f m" % (hips - lowest))
     # The shotgun puts it on the ground and it gets up again.
     zombie.health = 100.
-    zombie.shot(body.at[Body.SPINE].lerp(body.at[Body.NECK], .6), away, 1, 4.)
+    zombie.shot([body.at[Body.SPINE].lerp(body.at[Body.NECK], .6)], away, 1)
     if zombie.state != zombie.DOWN:
         fail("A Jackal hit did not floor it")
     for tick in 72:
@@ -115,7 +115,7 @@ func test():
         fail("The zombie did not get up again")
     else:
         print("OK a Jackal hit floors it and it gets up")
-    zombie.shot(body.at[Body.NECK], away, 1, 4.)
+    zombie.shot([body.at[Body.NECK]], away, 1)
     if not zombie.is_dead() or zombie.collision_layer != 0:
         finish("Two Jackal hits did not kill the zombie")
         return

@@ -657,6 +657,7 @@ func _detach() -> void:
     var item := held[1-support]
     if item.cycle_time <= 0.:
         item.slide(0.)
+    item.braced = false
     support = EMPTY
 
 func _move_support(i: int, fresh: bool) -> bool:
@@ -674,16 +675,20 @@ func _move_support(i: int, fresh: bool) -> bool:
             hints[i].connect_points(hand.global_position, item.contact.global_position)
             return true
         support = i
+        item.braced = true
         slide_origin = item.to_local(hand.global_position).z
         _buzz(i, .28, .032)
     if diff > .23 or not grip_down[i]:
         _detach()
-    elif item.cycle_time > 0.:
+    elif item.cycle_time > 0. or not item.needs_cycle:
         slide_origin = item.to_local(hand.global_position).z
     else:
         var was_end := item.at_end
-        var dz := item.to_local(hand.global_position).z - slide_origin
-        item.slide(dz / item.travel.z)
+        var at := item.to_local(hand.global_position).z
+        # A hand that goes past either end slips along the pump, so it always answers at once
+        # when the hand turns back.
+        slide_origin = clampf(slide_origin, at - item.travel.z, at)
+        item.slide((at - slide_origin) / item.travel.z)
         if item.at_end != was_end:
             _buzz(i, .38, .045)
     return true

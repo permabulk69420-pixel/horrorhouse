@@ -20,6 +20,8 @@ var display: MeshInstance3D
 # A second grip that slides, as on a pump shotgun.
 var slider: MeshInstance3D
 var contact: Node3D
+# A second hand is holding it.
+var braced := false
 var cycle_time := 0.
 var at_end := false
 var cue := AudioStreamPlayer3D.new()

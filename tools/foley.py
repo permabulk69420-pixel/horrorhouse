@@ -44,10 +44,6 @@ for n, pitch in enumerate([138, 82]):
 t = np.arange(round(rate*.23))/rate
 save("touch", .42*noise(t, 190, 2360)*np.exp(-t*52)+strike(t, 338)+.32*strike(t, 911))
 save("land", .9*noise(t, 95, 751)*np.exp(-t*31)+strike(t, 108)+.17*strike(t, 1230))
-for i, f in enumerate([346, 548]):
-    drag = noise(t, 1100, 6800)*np.sin(np.pi*np.clip(t/.097, 0, 1))**2
-    tap = strike(t, f)+.48*strike(t, f*3.6)+.92*noise(t, 470, 5110)*np.exp(-t*78)
-    save(["shift", "lock"][i], .21*drag+np.roll(tap, int(rate*.044))+.3*tap)
 
 # Wardrobe doors: a hinge creak, the catch closing and a locked door rattling on its bolt.
 rng = np.random.default_rng(1887)

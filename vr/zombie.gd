@@ -34,8 +34,8 @@ const STEADY := 22.
 const JOLT := [26., 110.]
 const LEG_JOLT := 58.
 const HEAD_JOLT := 45.
-# Jackal's pattern is too wide to floor it past this.
-const BLAST := 9.
+# It takes at least this share of Jackal's pellets to floor it.
+const MOST := .5
 # Sorted from artisticdude's CC0 zombie pack by length and shape. See notices/artisticdude.txt.
 const VOICE := {
     "groan": [preload("zombie/sounds/groan_1.ogg"), preload("zombie/sounds/groan_2.ogg"), preload("zombie/sounds/groan_3.ogg"),
@@ -57,8 +57,8 @@ enum { WAIT, CHASE, ATTACK, STAGGER, DOWN, RISE, DEAD }
 class Flesh extends StaticBody3D:
     var owner_zombie: Node
 
-    func shot(point: Vector3, direction: Vector3, kind: int, distance := 0.) -> Vector3:
-        return owner_zombie.shot(point, direction, kind, distance)
+    func shot(points: Array, direction: Vector3, kind: int, fired := 1) -> Vector3:
+        return owner_zombie.shot(points, direction, kind, fired)
 
     func slash(point: Vector3, damage: float, sweep := Vector3.ZERO) -> void:
         owner_zombie.slash(point, damage, sweep)
@@ -322,22 +322,31 @@ func _rise() -> void:
     body.gather(1.9 if prone else 1.3)
     _say("groan")
 
-## A line of fire meets the body. Returns the point it goes in, for the blood.
-func shot(point: Vector3, direction: Vector3, kind: int, distance := 0.) -> Vector3:
+## Rounds meet the body at `points`, out of the number `fired` together. Returns the point
+## most of them go in, for the blood.
+func shot(points: Array, direction: Vector3, kind: int, fired := 1) -> Vector3:
     direction = direction.normalized()
-    var found := body.struck(point, direction)
+    # Each round hurts whatever it hits, and the part that takes the most of them moves.
+    var found := {}
+    var damage := 0.
+    var tally := {}
+    for point: Vector3 in points:
+        var met := body.struck(point, direction)
+        if met.is_empty():
+            continue
+        damage += DAMAGE[kind] / fired * (HEAD_DAMAGE if met.kind == Body.HEAD else 1.)
+        tally[met.part] = tally.get(met.part, 0) + 1
+        if found.is_empty() or tally[met.part] > tally[found.part]:
+            found = met
     if found.is_empty():
-        return point
-    var blast := kind == 1
-    var push: Vector3 = direction * PUSH[kind]
-    if blast:
-        # The pellets spread out.
-        push *= lerpf(1., .45, smoothstep(5., 16., distance))
+        return points[0]
+    var share := points.size() / float(fired)
+    var blast := kind == 1 and share > MOST
+    var push: Vector3 = direction * PUSH[kind] * lerpf(.25, 1., share)
     var head: bool = found.kind == Body.HEAD
     if state != DEAD and state != DOWN:
         # Shots come from above it. Pushed down as well as back it would fold in half.
         push.y = maxf(push.y, 0.)
-    var damage: float = DAMAGE[kind] * (HEAD_DAMAGE if head else 1.)
     if state != DEAD and health <= damage:
         # Nothing braces against the last one.
         push *= 1.4
@@ -351,8 +360,8 @@ func shot(point: Vector3, direction: Vector3, kind: int, distance := 0.) -> Vect
         weight = maxf(weight, HEAD_JOLT)
     elif found.kind == Body.LEG:
         weight = maxf(weight, LEG_JOLT)
-    if blast and distance > BLAST:
-        weight = 60.
+    if not blast:
+        weight *= share
     _wound(damage, found, weight, 1.15 if blast else (.85 if head else .55))
     return found.point
 
