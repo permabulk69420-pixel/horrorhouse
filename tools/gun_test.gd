@@ -109,11 +109,14 @@ func test():
     pump(.012)
     check(jackal.needs_cycle and not fire(), "half a stroke does not load it", "Half a stroke loaded it")
     var shots := 0
-    for reach in [.092, .078, .15]:
-        pump(.012 + reach)
-        check(jackal.at_end, "%d mm back opens it" % roundi(reach * 1000.), "%.3f m back did not open it" % reach)
-        # Nobody's hand goes back to quite the same place.
-        pump(.012 + randf_range(-.01, .015))
+    var rest := .012
+    # How far each stroke pulls back, and how far from its last place the hand ends up. Nobody's
+    # goes back to quite the same one.
+    for stroke: Vector2 in [Vector2(.092, -.01), Vector2(.078, .015), Vector2(.15, .005)]:
+        pump(rest + stroke.x)
+        check(jackal.at_end, "%d mm back opens it" % roundi(stroke.x * 1000.), "%.3f m back did not open it" % stroke.x)
+        rest += stroke.y
+        pump(rest)
         step(3)
         if not jackal.needs_cycle and jackal.shown == 0. and rig.support == 0 and fire():
             shots += 1
