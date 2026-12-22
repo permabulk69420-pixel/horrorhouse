@@ -1,4 +1,4 @@
-"""Retarget Quaternius's CC0 zombie, hit and death clips onto the Wayfarer zombie and export it.
+"""Retarget Quaternius's CC0 zombie and get-up clips onto the Wayfarer zombie and export it.
 
 blender -b --factory-startup -P tools/zombie.py
 
@@ -15,15 +15,15 @@ import bpy
 
 FPS = 30
 root = Path.cwd()
-# Game clip, source file, source action.
+# Game clip, source file, source action and the seconds of it to keep. Hits and deaths have no
+# clips: vr/body.gd moves the body itself.
 CLIPS = [
-    ("Idle", "UAL2_zombie.glb", "Zombie_Idle_Loop"),
-    ("Shamble", "UAL2_zombie.glb", "Zombie_Walk_Fwd_Loop"),
-    ("Attack", "UAL2_zombie.glb", "Zombie_Scratch"),
-    ("Knockback", "UAL2_zombie.glb", "Hit_Knockback"),
-    ("Hit", "UAL1_hits.glb", "Hit_Chest"),
-    ("HitHead", "UAL1_hits.glb", "Hit_Head"),
-    ("Death", "UAL1_hits.glb", "Death01"),
+    ("Idle", "UAL2_zombie.glb", "Zombie_Idle_Loop", None),
+    ("Shamble", "UAL2_zombie.glb", "Zombie_Walk_Fwd_Loop", None),
+    ("Attack", "UAL2_zombie.glb", "Zombie_Scratch", None),
+    # Off its back, by way of a crouch, and off its face by way of one knee.
+    ("Rise", "UAL2_zombie.glb", "LayToIdle", None),
+    ("Haul", "UAL1_kneel.glb", "Fixing_Kneeling", (3.3, 5.0)),
 ]
 
 # The first library uses Rigify deform names. The second matches the Wayfarer's Unreal-style names.
@@ -63,7 +63,7 @@ target = load(root / "art_source" / "Wayfarer.glb")
 for action in list(bpy.data.actions):
     bpy.data.actions.remove(action)
 sources = {}
-for _, file, _ in CLIPS:
+for _, file, *_ in CLIPS:
     if file not in sources:
         before = set(bpy.data.actions)
         sources[file] = (load(root / "art_source" / "quaternius" / file), [a for a in bpy.data.actions if a not in before])
@@ -93,9 +93,11 @@ def pairs(source):
     return out
 
 
-def bake(name, source, action, mapping):
+def bake(name, source, action, mapping, keep):
     source.animation_data.action = action
     start, end = (round(f) for f in action.frame_range)
+    if keep:
+        start, end = start + round(keep[0] * FPS), start + round(keep[1] * FPS)
     pelvis = next(t for t in mapping if t.lower() == "pelvis")
     src_pelvis = source.pose.bones[mapping[pelvis][0]]
     rest_height = source.data.bones[mapping[pelvis][0]].head_local.copy()
@@ -138,10 +140,10 @@ def bake(name, source, action, mapping):
     print(f"{name}: {action.name} {(end - start) / FPS:.2f} s")
 
 
-for name, file, action_name in CLIPS:
+for name, file, action_name, keep in CLIPS:
     source, actions = sources[file]
     action = next(a for a in actions if a.name.startswith(action_name))
-    bake(name, source, action, pairs(source))
+    bake(name, source, action, pairs(source), keep)
 
 # Only the Wayfarer and its new clips are exported.
 for source, actions in sources.values():

@@ -110,3 +110,26 @@ for at, long in [(0, .42), (.46, .4), (.9, .46)]:
     cloth += np.sin(np.pi*s)**1.5
 catch = np.interp(t, np.arange(0, 1.45, .012), rng.uniform(.45, 1., len(np.arange(0, 1.45, .012))))
 save("wrap", noise(t, 700, 6400)*cloth*catch*.5+noise(t, 150, 800)*cloth*.3)
+
+# The zombie: a round or a blade going into it, and its weight hitting the ground.
+rng = np.random.default_rng(1913)
+for k in range(3):
+    t = np.arange(round(rate*.32))/rate
+    f = 118-14*k
+    slap = noise(t, 700, 5200)*np.exp(-t*95)
+    body = np.sin(2*np.pi*(f*t+26*(1-np.exp(-t*34))/34))*np.exp(-t*26)
+    # Wet: short bursts of filtered noise that trail off.
+    wet = np.zeros_like(t)
+    for at in np.sort(rng.uniform(.012, .15, 7)):
+        i = int(at*rate)
+        s = t[:len(t)-i]
+        wet[i:] += rng.uniform(.3, 1.)*np.sin(2*np.pi*(rng.uniform(380, 900)*s+rng.uniform(700, 1900)*s*s))*np.exp(-s*rng.uniform(70, 130))
+    save("flesh_%d" % (k+1), slap*.55+body*1.1+wet*.28+noise(t, 180, 1200)*np.exp(-t*30)*.45)
+t = np.arange(round(rate*.7))/rate
+drop = np.sin(2*np.pi*(52*t+24*(1-np.exp(-t*22))/22))*np.exp(-t*13)
+second = np.zeros_like(t)
+i = int(.085*rate)
+s = t[:len(t)-i]
+second[i:] = np.sin(2*np.pi*(64*s+16*(1-np.exp(-s*26))/26))*np.exp(-s*17)*.6
+cloth = noise(t, 250, 2600)*np.exp(-t*20)*.4+noise(t, 900, 5200)*np.exp(-np.maximum(t-.1, 0)*11)*np.clip(t/.1, 0, 1)*.07
+save("fall", drop*1.2+second+cloth)

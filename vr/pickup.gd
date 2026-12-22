@@ -120,7 +120,7 @@ func activate() -> bool:
             hit.collider.apply_central_impulse(-global_basis.z * .52)
             struck = Pulse.LOOSE
         elif hit.collider.has_method("shot"):
-            hit.collider.shot(hit.position, -global_basis.z, kind)
+            end = hit.collider.shot(hit.position, -global_basis.z, kind, fx.global_position.distance_to(hit.position))
             struck = Pulse.FLESH
     pulse.play(kind, fx.global_position, end, hit.get("normal", Vector3.ZERO), -global_basis.z, struck)
     kick = 1.

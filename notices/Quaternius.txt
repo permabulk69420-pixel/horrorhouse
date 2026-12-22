@@ -1,4 +1,4 @@
-Zombie idle, walk and scratch, and the knockback, chest hit, head hit and death clips
+Zombie idle, walk and scratch, getting up off the ground, and kneeling to work, all
 in art_source/quaternius are trimmed from Quaternius's Universal Animation Library and
 Universal Animation Library 2 (Standard), retargeted onto the Wayfarer by tools/zombie.py.
 

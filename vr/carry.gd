@@ -7,6 +7,8 @@ const LAND := preload("audio/land.wav")
 const PROPS := 4
 const WORLD := 1
 const ENEMY := 16
+# The zombie's walking column. A swung blade is too thin to ask for more.
+const COLUMN := 32
 
 # Which grip in poses.json the hand takes, by its place in rig.gd's NAMES.
 var pose := 0

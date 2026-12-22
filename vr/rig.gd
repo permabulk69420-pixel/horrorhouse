@@ -296,10 +296,11 @@ func _slash(delta: float) -> void:
     # Along the blade, then along the path the tip swept since the last frame.
     var along := PhysicsRayQueryParameters3D.create(base, tip, Pickup.ENEMY)
     along.hit_from_inside = true
-    for ray in [along, PhysicsRayQueryParameters3D.create(was, tip, Pickup.ENEMY)]:
+    var column := PhysicsRayQueryParameters3D.create(base, tip, Pickup.COLUMN)
+    for ray in [along, PhysicsRayQueryParameters3D.create(was, tip, Pickup.ENEMY), column]:
         var hit := space.intersect_ray(ray)
         if hit and hit.collider.has_method("slash"):
-            hit.collider.slash(hit.position, clampf(18. + (speed - SWING) * 9., 18., 60.))
+            hit.collider.slash(hit.position, clampf(18. + (speed - SWING) * 9., 18., 60.), tip - was)
             swing_cool = .35
             _buzz(side, .9, .08)
             return
