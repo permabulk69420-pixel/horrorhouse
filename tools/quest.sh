@@ -16,6 +16,7 @@ godot --headless --xr-mode off --fixed-fps 72 --script tools/door_test.gd
 godot --headless --xr-mode off --fixed-fps 72 --script tools/pack_test.gd
 godot --headless --xr-mode off --fixed-fps 72 --script tools/weather_test.gd
 godot --headless --xr-mode off --fixed-fps 72 --script tools/finds_test.gd
+godot --headless --xr-mode off --fixed-fps 72 --script tools/gun_test.gd
 if [[ -z "${GODOT_ANDROID_KEYSTORE_RELEASE_PATH:-}" ]]; then
     # Godot creates the development keystore on first editor startup.
     export GODOT_ANDROID_KEYSTORE_RELEASE_PATH="${XDG_DATA_HOME:-$HOME/.local/share}/godot/keystores/debug.keystore"
@@ -41,7 +42,7 @@ for asset in lib/arm64-v8a/libopenxr_loader.so lib/arm64-v8a/libgodotopenxrvendo
 done
 for resource in brands.jpg bitumen.jpg bitumen_relief.jpg slab.jpg slab_relief.jpg enamel.jpg zinc.jpg shale.jpg \
     shutter.jpg blockwork.jpg verge.ogg ballast.ogg station_light.png approach_light.png cutting_light.png \
-    fieldstone.jpg fieldstone_relief.jpg barnwood.jpg barnwood_relief.jpg gravel.jpg straw.jpg track.jpg oak_bark.jpg trunk.glb kite.wav jackal.wav lock.wav shift.wav land.wav touch.wav twig.png indigo.jpg myrtle.jpg runner.jpg light.png room_light.png LeftHand.glb RightHand.glb visual.glb Rill-04.glb Kestrel-07.glb; do
+    fieldstone.jpg fieldstone_relief.jpg barnwood.jpg barnwood_relief.jpg gravel.jpg straw.jpg track.jpg oak_bark.jpg trunk.glb kite.wav jackal.wav pump_unlatch.ogg pump_back.ogg pump_forward.ogg pump_lock.ogg land.wav touch.wav twig.png indigo.jpg myrtle.jpg runner.jpg light.png room_light.png LeftHand.glb RightHand.glb visual.glb Rill-04.glb Kestrel-07.glb; do
     grep -Fq "assets/.godot/imported/$resource-" build/contents.txt
 done
 sha256sum "$apk"
