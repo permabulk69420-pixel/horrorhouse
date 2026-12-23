@@ -12,8 +12,11 @@ TOWER, for the later climbable pass (metres above the ground at the tower centre
                       (3.82 at the bottom, 2.25 at the top), rise 0.20, going 0.27 on the centre line.
                       Rises CLOCKWISE seen from above (t decreases), from t = pi - 0.45 at y = 0.45.
                       Angle climbed by height y: phi(y) = 22.36 * ln(3.82 / rc(y)) rad (11.8 rad to the deck).
-  Windows             STAIR_WINDOWS below: stair level y_s, sill y_s + 1.0, 0.42 x 0.80 opening,
+  Windows             STAIR_WINDOWS below: stair level y_s, sill y_s + 0.95, 0.56 x 1.00 opening,
                       at t = pi - 0.45 - phi(y_s) (snapped to a facet).
+                      Sill height / angle (rad):
+                      3.15/1.96, 6.35/0.73, 9.55/5.67, 12.75/4.32,
+                      15.95/2.86, 19.15/1.29, 22.15/6.0.
   Door                Porch on -Z, clear opening 1.20 wide x 2.15 high, threshold y = 0.45.
   Gallery deck floor  y = 26.0.  Lantern floor y = 27.6.  Lens axis centre y = 29.4.
 """
@@ -1861,7 +1864,7 @@ def coat(x, y, z, spec=oilskin, seed=1):
             faces.append((a, a + n, b + n, b))
     faces.append(tuple(range(n)))
     mesh("Oilskin", spec, verts, faces, sm=1.1)
-    mesh("Coat lining", ("hide", (0.25, 0.2, 0.08)), [verts[(len(rows) - 1) * n + i] for i in range(n)], [tuple(range(n))])
+    mesh("Coat lining", ("hide", (0.25, 0.2, 0.08)), [verts[(len(rows) - 1) * n + i] for i in range(n)], [tuple(range(n - 1, -1, -1))])
     for s in (-1, 1):
         sweep("Sleeve", spec, [(x + s * 0.19, y - 0.14, z + 0.09), (x + s * 0.27, y - 0.45, z + 0.1), (x + s * 0.265, y - 0.76, z + 0.13)], [0.065, 0.055, 0.045], 10)
     sweep("Collar", spec, [(x - 0.09, y - 0.05, z + 0.14), (x, y - 0.11, z + 0.175), (x + 0.09, y - 0.05, z + 0.14)], 0.028, 6, squash=0.4, up=(0, 0, 1))
@@ -1881,7 +1884,7 @@ def boot(x, z, yaw, fallen=False):
             sweep("Boot leg", rubber_, [(-0.3, 0.07, 0), (-0.06, 0.06, 0), (0.0, 0.055, 0.02)], [0.07, 0.058, 0.055], 12)
             sweep("Boot foot", rubber_, [(0.0, 0.055, 0.02), (0.02, 0.06, 0.12), (0.02, 0.055, 0.19)], [0.055, 0.056, 0.04], 10, up=(1, 0, 0))
         else:
-            sweep("Boot leg", rubber_, [(0, 0.08, 0), (0, 0.18, -0.005), (0, 0.38, -0.012)], [0.054, 0.052, 0.068], 12, caps=(True, False))
+            sweep("Boot leg", rubber_, [(0, 0.08, 0), (0, 0.18, -0.005), (0, 0.38, -0.012)], [0.054, 0.052, 0.068], 12)
             sweep("Boot foot", rubber_, [(0, 0.06, -0.035), (0, 0.055, 0.08), (0, 0.047, 0.165)], [0.055, 0.056, 0.042], 12, up=(1, 0, 0))
             sweep("Boot top", rubber_, circle_at(0, 0.38, -0.012, 0.068, 14), 0.008, 5, caps=(False, False))
             box(rubber_, 0, 0.012, 0.055, 0.12, 0.024, 0.27, 0.008, "Boot sole")
@@ -2045,7 +2048,7 @@ def cottage_rooms():
             hook(x, 1.75, 0.028)
         coat(-0.3, 1.77, 0.02, oilskin, 2)
         coat(0.28, 1.77, 0.03, ("hide", (0.2, 0.22, 0.16)), 5)
-        turned(oilskin, [(0.0, 0.11), (0.06, 0.1), (0.09, 0.06), (0.1, 0.01), (0.16, -0.015), (0.155, -0.025), (0.095, -0.005), (0.0, 0.0)], (0.02, 1.8, 0.1), 18, "Sou'wester")
+        turned(oilskin, [(0.0, 0.0), (0.095, -0.005), (0.155, -0.025), (0.16, -0.015), (0.1, 0.01), (0.09, 0.06), (0.06, 0.1), (0.0, 0.11)], (0.02, 1.8, 0.1), 18, "Sou'wester")
     boot(-0.02, -0.55, -1.7)
     boot(0.0, -0.37, -1.45)
     boot(-0.12, 0.05, 2.2, True)

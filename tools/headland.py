@@ -360,6 +360,23 @@ def ramp(a, b, width, thick=0.2):
         g.collision((0, 0, 0), (width, thick, span), atan2(-dy, run))
 
 
+def furnish():
+    """Morrow House's own furniture, for the keeper's cottage."""
+    x, z = c.COTTAGE
+    with g.local(x, c.level(c.COTTAGE) + UP, z, name="CottageRooms"):
+        for name, px, pz, turn in (
+            ("table", 2.6, -1.45, 0),
+            ("chair", 1.85, -1.45, pi / 2 + 0.2),
+            ("wingback", -4.5, -2.65, -1.2),
+            ("ironbed", -4.9, 2.2, pi / 2),
+            ("chair", -0.5, 2.45, 0.25),
+        ):
+            g.model(name, px, 0, pz, turn)
+            w, h, d = {"table": (0.7, 0.714, 0.7), "chair": (0.521, 0.842, 0.52), "wingback": (1.04, 0.96, 0.878), "ironbed": (1.2, 0.79, 2.0)}[name]
+            with g.local(px, 0, pz, turn):
+                g.collision((0, h / 2, 0), (w, h, d))
+
+
 def yard():
     gx, gz = c.GATE
     for s, leaf, turn in ((-1, "GateLeafL", -1.32), (1, "GateLeafR", 0.62)):
@@ -445,11 +462,13 @@ def headland():
         turf(red)
         station()
         yard()
+        furnish()
         cove()
         headland_line()
 
 
 if __name__ == "__main__":
+    g.library = json.loads((CACHE / "props.json").read_text())
     from pack import write
 
     headland()

@@ -33,14 +33,14 @@ vec3 lighthouse(vec3 dir, vec3 eye) {
         float left = dot(cross(dir, out_), plane);
         float along = acos(clamp(dot(lamp, dir), -1., 1.));
         // Overhead the beam is only its own height away, so it looks wider there.
-        float width = .010 + .075 * smoothstep(.1, 1.4, along);
+        float width = .014 + .085 * smoothstep(.1, 1.4, along);
         sum += exp(-off * off / (width * width)) * smoothstep(0., .04, from) * smoothstep(0., .12, left)
             * (.35 + .65 * exp(-along * 1.6));
     }
     float toward = pow(abs(dot(normalize(lamp.xz), beacon.xy)), 220.);
     float spot = distance(dir, lamp);
     sum = sum * .5 + (.0022 / (spot * spot + .0022)) * (.35 + 2.4 * toward) + toward * .5 * exp(-spot * 5.);
-    return vec3(1., .86, .62) * sum * far * .13 * (1. + .6 * storm) * (1. - .93 * day_amount());
+    return vec3(1., .86, .62) * sum * far * .4 * (1. + .6 * storm) * (1. - .93 * day_amount());
 }
 
 void sky(){

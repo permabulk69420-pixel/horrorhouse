@@ -25,6 +25,21 @@ Music: art/music/roaming_the_desert.ogg
 "Roaming the Desert with Brendan Fraser" by oceanking, supplied by the project owner as
 oceanking-roaming-the-desert-with-brendan-fraser-219729.mp3. Trimmed to loop and re-encoded.
 
+Sea, gulls and splash: vr/audio/sea
+Surf from "Beach Ocean Waves" (Alkai Beach recordings by jasinski), submitted by qubodup:
+https://opengameart.org/content/beach-ocean-waves
+Swell against the cliffs from "Sea and river wave sounds" by RandomMind:
+https://opengameart.org/content/sea-and-river-wave-sounds
+Gulls from "Solo Seagull Sound Effects" by Rango Mango:
+https://opengameart.org/content/solo-seagull-sound-effects
+The fall into the sea is built on "Ocean splash" by Thimras:
+https://opengameart.org/content/ocean-splash
+All cut, filtered and mixed by tools/shore_sounds.py.
+
+License for the sea sounds: CC0 1.0 Universal (CC0 1.0) Public Domain Dedication
+https://creativecommons.org/publicdomain/zero/1.0/
+The foghorn and the lamp's clockwork were made for this game by tools/shore_sounds.py.
+
 Rain: vr/audio/weather/rain.ogg and rain_roof.ogg
 "Rain (loopable)" by Ylmir: https://opengameart.org/content/rain-loopable
 The first loop, re-encoded. The roof version is the same loop muffled.
