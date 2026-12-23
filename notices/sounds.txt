@@ -16,7 +16,7 @@ Stone and grass steps from "Fantozzi's Footsteps (Grass/Sand & Stone)" by Fantoz
 https://opengameart.org/content/fantozzis-footsteps-grasssand-stone
 Gravel steps from "42 Snow and Gravel Footsteps" by Corsica_S, extracted by Iwan Gabovitch:
 https://opengameart.org/content/42-snow-and-gravel-footsteps
-The rug steps are the board steps, muffled.
+The rug steps are the board steps, muffled. vr/zombie/sounds/step_*.wav are the hard steps again.
 
 License for all of the above: CC0 1.0 Universal (CC0 1.0) Public Domain Dedication
 https://creativecommons.org/publicdomain/zero/1.0/

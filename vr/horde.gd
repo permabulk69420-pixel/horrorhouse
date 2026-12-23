@@ -1,11 +1,15 @@
 extends Node3D
-## Test spawner for Rook Fuel: one zombie at a time while the player is at the servo.
+## Test spawner for Rook Fuel: while the player is at the servo another zombie comes every 15
+## seconds, up to 20 at once. They are all gone once the player has left.
 ## A navigation mesh is baked from the station's colliders each time the area streams in.
 
 const Zombie := preload("zombie.gd")
 const CENTRE := Vector3(-400., -.6, 183.)
 const ACTIVE := 70.
-const RESPAWN := 6.
+# Seconds between one zombie and the next, and before a body goes.
+const EVERY := 15.
+const REMAINS := 6.
+const MOST := 20
 # Inside the lot fence: the road ends, the yard, the west lot and behind the shop.
 const SPAWNS := [Vector3(-418., -.5, 197.), Vector3(-383., -.5, 167.), Vector3(-382., -.5, 197.),
     Vector3(-419., -.5, 177.), Vector3(-406., -.5, 157.)]
@@ -17,7 +21,7 @@ const SPAWNS := [Vector3(-418., -.5, 197.), Vector3(-383., -.5, 167.), Vector3(-
 var hands: Array[XRController3D] = []
 var region: NavigationRegion3D
 var station: Node
-var zombie: Zombie
+var zombies: Array[Zombie] = []
 var wait := 2.
 
 func _ready() -> void:
@@ -30,10 +34,24 @@ func _ready() -> void:
         hands = [$"../Walker/Origin/Left", $"../Walker/Origin/Right"]
     vitals.down.connect(_knocked_out)
 
-## The view is black: clear the attacker and give the player a head start.
+## How many are still up, or could get up.
+func alive() -> int:
+    return zombies.filter(func(z: Zombie): return not z.is_dead()).size()
+
+## The view is black: send them all back to the edge of the lot. There are as many as before.
 func _knocked_out() -> void:
-    _clear()
-    wait = 10.
+    var spots := SPAWNS.filter(func(p: Vector3): return head.global_position.distance_to(p) > 12.)
+    var n := 0
+    for zombie in zombies:
+        if zombie.is_dead():
+            continue
+        # Loose groups, a metre or so apart.
+        var around := Vector2.from_angle(n * 2.4) * .75 * sqrt(n / spots.size())
+        var at: Vector3 = spots[n % spots.size()] + Vector3(around.x, 0., around.y)
+        var near := NavigationServer3D.map_get_closest_point(get_world_3d().navigation_map, at)
+        zombie.send(Vector3(near.x, at.y, near.z) if near.distance_to(at) < 4. else at)
+        n += 1
+    wait = maxf(wait, 10.)
 
 func _bake(area: Node) -> void:
     station = area
@@ -69,30 +87,36 @@ func _process(delta: float) -> void:
     if not near:
         _clear()
         return
-    if zombie and zombie.is_dead():
-        wait -= delta
-        if wait <= 0.:
-            _clear()
-        return
-    if not zombie:
-        wait -= delta
-        if wait <= 0.:
-            _spawn()
+    for zombie: Zombie in zombies.duplicate():
+        # Its timer starts again when it dies.
+        if zombie.is_dead() and zombie.timer > REMAINS:
+            zombies.erase(zombie)
+            zombie.queue_free()
+    var count := alive()
+    Zombie.crowd = maxi(count, 1)
+    wait -= delta
+    if wait <= 0. and count < MOST:
+        _spawn()
+        wait = EVERY
 
 func _spawn() -> void:
     var from := head.global_position
-    var choices := SPAWNS.filter(func(p: Vector3): return from.distance_to(p) > 12. and from.distance_to(p) < 32.)
+    # Nobody in the way.
+    var free := SPAWNS.filter(func(p: Vector3): return zombies.all(func(z: Zombie): return z.global_position.distance_to(p) > 1.2))
+    var choices := free.filter(func(p: Vector3): return from.distance_to(p) > 12. and from.distance_to(p) < 32.)
     if choices.is_empty():
-        choices = SPAWNS.filter(func(p: Vector3): return from.distance_to(p) > 12.)
-    zombie = Zombie.new()
-    zombie.name = "Zombie"
+        choices = free.filter(func(p: Vector3): return from.distance_to(p) > 12.)
+    if choices.is_empty():
+        choices = SPAWNS
+    var zombie := Zombie.new()
     add_child(zombie)
+    zombies.append(zombie)
     zombie.global_position = choices.pick_random()
     zombie.look_at(Vector3(from.x, zombie.global_position.y, from.z))
     zombie.chase(head, hands, vitals)
-    wait = RESPAWN
 
 func _clear() -> void:
-    if zombie:
+    for zombie in zombies:
         zombie.queue_free()
-        zombie = null
+    zombies.clear()
+    wait = 2.

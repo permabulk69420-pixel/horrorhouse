@@ -1,5 +1,6 @@
 extends SceneTree
-## Stand at Rook Fuel and check the test zombie spawns, pathfinds, attacks, dies and respawns.
+## Stand at Rook Fuel and check that a zombie spawns, pathfinds, attacks and dies, and that more
+## keep coming until the player leaves.
 const Body := preload("res://vr/body.gd")
 var failed := false
 
@@ -23,16 +24,18 @@ func test():
     var horde = world.get_node("Horde")
     for tick in 72 * 6:
         await physics_frame
-        if horde.zombie and horde.region and horde.region.navigation_mesh:
+        if horde.zombies and horde.region and horde.region.navigation_mesh:
             break
-    if not horde.zombie:
+    if not horde.zombies:
         finish("No zombie spawned at the station")
         return
     var polygons: int = horde.region.navigation_mesh.get_polygon_count() if horde.region.navigation_mesh else 0
     print("Navigation mesh polygons ", polygons)
     if polygons < 50:
         fail("Station navigation mesh did not bake")
-    var zombie = horde.zombie
+    var zombie = horde.zombies[0]
+    # The rest come later.
+    horde.wait = 1e9
     var start := flat(zombie.global_position, head.global_position)
     var attacked := false
     for tick in 72 * 120:
@@ -48,6 +51,8 @@ func test():
         finish("Zombie never reached the player")
         return
     print("OK spawn, chase and attack")
+    if not zombie.body.asleep:
+        fail("The body is simulated though nothing has touched it")
     var vitals = world.get_node("Walker/Origin/Head/Vitals")
     for tick in 72 * 2:
         await physics_frame
@@ -130,32 +135,59 @@ func test():
         fail("The body did not come to rest on the ground: %d points off it" % under)
     else:
         print("OK the body comes to rest on the ground")
-    for tick in 72 * 9:
+    for tick in 72 * 4:
         await physics_frame
-        if horde.zombie and horde.zombie != zombie:
-            break
-    if not horde.zombie or horde.zombie == zombie:
-        finish("No replacement zombie")
+    if horde.zombies.size() != 0:
+        fail("The body did not go")
+    # One more every 15 seconds.
+    horde.wait = .1
+    vitals.set_process(false)
+    for tick in 72 * 47:
+        await physics_frame
+        vitals.health = 100.
+    if horde.alive() != 4:
+        finish("%d zombies after 47 seconds, not 4" % horde.alive())
         return
-    print("OK one zombie at a time, replaced after death")
-    var second = horde.zombie
+    print("OK another zombie every 15 seconds: 4 after 47 seconds")
+    var second = horde.zombies[0]
     for cut in 3:
         second.slash(second.body.at[Body.SPINE], 40., Vector3.LEFT)
     if not second.is_dead():
         fail("Three machete cuts did not kill the zombie")
     else:
         print("OK machete cuts kill it")
-    for tick in 72 * 9:
-        await physics_frame
-        if horde.zombie and horde.zombie != second:
-            break
+    # Being knocked out sends them back to the edge and does not start the count again.
+    vitals.set_process(true)
+    horde.wait = 1e9
+    var left: int = horde.alive()
+    # One of them is on the ground at the time.
+    horde.zombies.back().shot([horde.zombies.back().body.at[Body.SPINE]], Vector3.FORWARD, 1)
+    vitals.fade = -1.
     vitals.hurt(500.)
+    for tick in 72 * 2:
+        await physics_frame
+    var near := INF
+    for other in horde.zombies:
+        if not other.is_dead():
+            near = minf(near, flat(other.global_position, head.global_position))
+    for tick in 72 * 2:
+        await physics_frame
+    if horde.alive() != left or near < 9. or vitals.health != vitals.WAKE or vitals.is_down():
+        fail("Going down left %d of %d zombies, the nearest %.1f m away, and health %s" % [horde.alive(), left, near, vitals.health])
+    else:
+        print("OK going down sends all %d back, the nearest %.0f m away, and restores health" % [left, near])
+    for other in horde.zombies:
+        if not other.is_dead() and other.body.at[Body.CROWN].y - other.global_position.y < 1.1:
+            fail("One is still lying down after being sent back")
+    # Out of range they are gone, and no more come.
+    player.global_position = Vector3(-300., -.6, 194.)
+    horde.wait = 0.
     for tick in 72 * 3:
         await physics_frame
-    if horde.zombie or vitals.health != vitals.WAKE or vitals.is_down():
-        fail("Going down did not clear the zombie and restore health")
+    if horde.zombies.size():
+        fail("Zombies are left after the player has gone")
     else:
-        print("OK going down clears the attacker and restores health")
+        print("OK they are gone once the player leaves the station")
     finish("")
 
 func finish(message: String) -> void:

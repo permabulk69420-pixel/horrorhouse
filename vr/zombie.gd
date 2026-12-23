@@ -1,11 +1,10 @@
 extends CharacterBody3D
-## One shambling walker. It follows the navigation mesh towards the player's head and lunges
+## A shambling walker. It follows the navigation mesh towards the player's head and lunges
 ## when close. body.gd gives it weight: shots and cuts shove the part they land on, stagger
 ## it, buckle a leg or put it on its back, and it dies by falling over.
 
 const Hand := preload("hand.gd")
 const Body := preload("body.gd")
-const Steps := preload("steps.gd")
 const ART := preload("zombie/wayfarer.glb")
 const WORLD := 1
 const ENEMY := 16
@@ -48,8 +47,17 @@ const VOICE := {
     "death": [preload("zombie/sounds/death_1.ogg"), preload("zombie/sounds/death_2.ogg")],
 }
 
+# The player's hard footsteps as WAV. An OGG sets its decoder up again every time it plays, which
+# takes a millisecond, and a crowd takes dozens of steps a second.
+const STEPS := [preload("zombie/sounds/step_1.wav"), preload("zombie/sounds/step_2.wav"), preload("zombie/sounds/step_3.wav"),
+    preload("zombie/sounds/step_4.wav"), preload("zombie/sounds/step_5.wav"), preload("zombie/sounds/step_6.wav"),
+    preload("zombie/sounds/step_7.wav")]
 const IMPACT := [preload("audio/flesh_1.wav"), preload("audio/flesh_2.wav"), preload("audio/flesh_3.wav")]
 const FALL := preload("audio/fall.wav")
+
+# It looks for a new way to the player this often (seconds), or once they have moved this far.
+const REPATH := .4
+const REPATH_FAR := .6
 
 enum { WAIT, CHASE, ATTACK, STAGGER, DOWN, RISE, DEAD }
 
@@ -62,6 +70,11 @@ class Flesh extends StaticBody3D:
 
     func slash(point: Vector3, damage: float, sweep := Vector3.ZERO) -> void:
         owner_zombie.slash(point, damage, sweep)
+
+# How many are about. The more there are, the less each one groans.
+static var crowd := 1
+# They all wear the same paint.
+static var paint: ShaderMaterial
 
 var state := WAIT
 var health := 100.
@@ -81,6 +94,11 @@ var voice := AudioStreamPlayer3D.new()
 var foot := AudioStreamPlayer3D.new()
 var hurt := AudioStreamPlayer3D.new()
 var next_groan := 1.5
+var repath := 0.
+# Which side it comes round to (radians), and how long it goes on stepping round another one.
+var side := randf_range(-1.3, 1.3)
+var dodge := 0.
+var tick := randi() % 3
 # Walking speed now, and the push from hits that is still carrying it.
 var pace := 0.
 var shove := Vector3.ZERO
@@ -91,7 +109,8 @@ var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 
 func _ready() -> void:
     collision_layer = COLUMN
-    collision_mask = WORLD
+    # They push past each other rather than walk through.
+    collision_mask = WORLD | COLUMN
     floor_snap_length = .3
     var shape := CollisionShape3D.new()
     var capsule := CapsuleShape3D.new()
@@ -105,11 +124,12 @@ func _ready() -> void:
     model.rotation.y = PI
     add_child(model)
     for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
-        var source := mesh.mesh.surface_get_material(0) as StandardMaterial3D
-        var paint := Hand.surface(source.albedo_texture, source.normal_texture, source.roughness_texture, false)
-        # Clothing colours live in the vertex colours. The torch lights it like a pickup.
-        paint.set_shader_parameter("tinted", true)
-        paint.set_shader_parameter("pickup", true)
+        if not paint:
+            var source := mesh.mesh.surface_get_material(0) as StandardMaterial3D
+            paint = Hand.surface(source.albedo_texture, source.normal_texture, source.roughness_texture, false)
+            # Clothing colours live in the vertex colours. The torch lights it like a pickup.
+            paint.set_shader_parameter("tinted", true)
+            paint.set_shader_parameter("pickup", true)
         mesh.material_override = paint
         mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
         # The body can lie well away from where it stood.
@@ -164,7 +184,7 @@ func _say(kind: String) -> void:
 ## Boots with a body on them: the player's hard footsteps, lower.
 func _step(at: Vector3) -> void:
     foot.global_position = at
-    foot.stream = Steps.SOUNDS[Steps.HARD].pick_random()
+    foot.stream = STEPS.pick_random()
     foot.pitch_scale = randf_range(.62, .74)
     foot.volume_db = -5.
     foot.play()
@@ -183,6 +203,27 @@ func chase(player_head: Node3D, hands: Array[XRController3D], health: Node = nul
     vitals = health
     state = CHASE
     anim.play("Shamble", .3)
+
+## Put it somewhere else, on its feet and after the player again.
+func send(point: Vector3) -> void:
+    global_position = point
+    velocity = Vector3.ZERO
+    shove = Vector3.ZERO
+    spin = 0.
+    pace = 0.
+    jolt = 0.
+    timer = 0.
+    repath = 0.
+    state = CHASE
+    body.reset()
+    anim.play("Shamble", 0.)
+
+## Where it makes for: beside the player from afar, so that a crowd fans out and closes in from
+## all round instead of walking in line.
+func _aim() -> Vector3:
+    var goal := _goal()
+    var back := global_position - goal
+    return goal + back.rotated(Vector3.UP, side) * minf(.45, 4. / maxf(back.length(), .1)) if back.length() > 2.5 else goal
 
 func _goal() -> Vector3:
     var p := target.global_position
@@ -207,7 +248,7 @@ func _physics_process(delta: float) -> void:
     next_groan -= delta
     if next_groan <= 0. and (state == CHASE or state == WAIT):
         _say("groan")
-        next_groan = randf_range(2.5, 6.)
+        next_groan = randf_range(2.5, 6.) * (1. + .12 * (crowd - 1))
     var heading := Vector3.ZERO
     var hurry := 0.
     var facing := rotation.y
@@ -222,7 +263,10 @@ func _physics_process(delta: float) -> void:
                     anim.play("Attack", .2)
                     _say("attack")
                 else:
-                    agent.target_position = _goal()
+                    repath -= delta
+                    if repath <= 0. or agent.target_position.distance_to(_goal()) > 4. + REPATH_FAR:
+                        agent.target_position = _aim()
+                        repath = REPATH * randf_range(.8, 1.2)
                     var next := agent.get_next_path_position()
                     # Walk straight at the player when there is no map yet or it is close.
                     if agent.is_navigation_finished() or distance < 2.5 or next.distance_to(global_position) < .05:
@@ -232,6 +276,9 @@ func _physics_process(delta: float) -> void:
                     _face(next, delta)
                     # Walk along the path and turn the body after it. Slow down for sharp turns.
                     heading = step.normalized()
+                    dodge -= delta
+                    if dodge > 0.:
+                        heading = heading.rotated(Vector3.UP, signf(side) * 1.1)
                     hurry = SPEED * clampf((-global_basis.z).dot(heading) * .6 + .55, .35, 1.)
             ATTACK:
                 _face(_goal(), delta)
@@ -266,6 +313,12 @@ func _physics_process(delta: float) -> void:
     velocity.z = flat.z
     var before := global_position
     move_and_slide()
+    if state == CHASE and dodge <= 0. and hurry > 0.:
+        for i in get_slide_collision_count():
+            var met := get_slide_collision(i)
+            # Another one is in the way. Step round it.
+            if met.get_collider() is CharacterBody3D and met.get_normal().dot(heading) < -.4:
+                dodge = randf_range(.5, 1.)
     if anim.current_animation == "Shamble" or anim.assigned_animation == "Shamble":
         # The feet go with the ground, backwards when it is shoved back.
         var moved := (global_position - before) / delta
@@ -281,6 +334,10 @@ func _physics_process(delta: float) -> void:
 ## Move the hitboxes onto the body.
 func _shape() -> void:
     if not body.started:
+        return
+    # Walking, it moves a centimetre a frame. Every third is enough unless it is within reach.
+    tick = (tick + 1) % 3
+    if body.asleep and tick and target and global_position.distance_to(target.global_position) > 3.:
         return
     for k in shells.size():
         var part: Array = Body.PARTS[k]

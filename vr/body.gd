@@ -3,6 +3,8 @@ extends SkeletonModifier3D
 ## springs, joined by the bones. A hit throws the points it lands on and slackens the springs
 ## round it, so the body is knocked where it was struck and hauls itself back into the clip it
 ## was playing. With the springs let go it falls as a limp body and lies where it lands.
+## Only a body that has been hit, is down or is getting up is simulated. The rest of the time
+## it follows the clip as it is, which costs a fraction as much.
 
 signal planted(foot: Vector3)
 signal thud(at: Vector3, speed: float)
@@ -64,6 +66,9 @@ const STIFF := 5.
 const STEP := 1. / 60.
 const FASTEST := 11.
 const WORLD := 1
+# Once every spring is tight again it carries on this long, then eases back to the clip (seconds).
+const CALM := .5
+const EASE := .4
 
 # Where the points are, how fast they go, and where the animation wants them. World space.
 var at := PackedVector3Array()
@@ -81,6 +86,9 @@ var still := 0.
 var index := PackedInt32Array()
 var rest := PackedFloat32Array()
 var started := false
+var asleep := true
+# How long the springs have been tight.
+var calm := 0.
 var ground := PackedFloat32Array()
 var ground_turn := 0
 var ray := PhysicsRayQueryParameters3D.new()
@@ -127,6 +135,7 @@ func _ready() -> void:
 func hit(part: int, along: float, impulse: Vector3, shock: float, reach := .75, whole := .4) -> void:
     if not started:
         return
+    wake()
     var a: int = PARTS[part][0]
     var b: int = PARTS[part][1]
     # A hand or a shin takes some of what it hangs from with it.
@@ -150,6 +159,7 @@ func hit(part: int, along: float, impulse: Vector3, shock: float, reach := .75, 
 
 ## Slacken one leg so the hip over it drops.
 func buckle(left: bool) -> void:
+    wake()
     var side := 0 if left else 1
     for i in [HIP_L + side, KNEE_L + side]:
         hold[i] = minf(hold[i], .05)
@@ -160,6 +170,7 @@ func buckle(left: bool) -> void:
 
 ## Let go. `posture` is how much the body still tenses as it falls.
 func fall(posture: float) -> void:
+    wake()
     limp = true
     settled = false
     still = 0.
@@ -173,11 +184,40 @@ func fall(posture: float) -> void:
 
 ## Take hold again, slowly, wherever the body lies.
 func gather(seconds: float) -> void:
+    wake()
     limp = false
     settled = false
     tone = 1.
     recover = seconds
     hold.fill(0.)
+
+## Simulate it again, from where it is seen to be and as fast as it is going.
+func wake() -> void:
+    if started and not asleep:
+        _ease_in()
+    asleep = false
+    calm = 0.
+
+## How far it has eased back to the clip, 0 to 1.
+func _eased() -> float:
+    return smoothstep(CALM, CALM + EASE, calm)
+
+func _ease_in() -> void:
+    var k := _eased()
+    if k > 0.:
+        for i in COUNT:
+            at[i] = at[i].lerp(goal[i], k)
+
+## Stand it up fresh, wherever it has been put.
+func reset() -> void:
+    limp = false
+    settled = false
+    tone = 1.
+    recover = .9
+    hold.fill(1.)
+    started = false
+    asleep = true
+    calm = 0.
 
 ## The part a line of fire meets, how far along it, and where. Everything on the hitboxes
 ## counts, so the nearest part is taken even when the line only grazes it.
@@ -219,6 +259,9 @@ func _process_modification_with_delta(delta: float) -> void:
     var skeleton := get_skeleton()
     var place := skeleton.global_transform
     var was := goal.duplicate()
+    if asleep:
+        _follow(skeleton, place, was, delta)
+        return
     for bone in needed:
         poses[bone] = skeleton.get_bone_global_pose(bone)
         turns[bone] = poses[bone].basis.get_rotation_quaternion()
@@ -239,7 +282,32 @@ func _process_modification_with_delta(delta: float) -> void:
             var steps := clampi(ceili(delta / STEP - .01), 1, 3)
             for n in steps:
                 _move(minf(delta, .05) / steps, was, delta)
+        var tight := not limp
+        for i in COUNT:
+            tight = tight and hold[i] > .97
+        calm = calm + delta if tight else 0.
+        if calm > CALM + EASE:
+            asleep = true
+            return
     _pose(skeleton, place)
+
+## Only keep up with the clip: where every point is and how fast it goes, for the hitboxes and
+## for when it is woken.
+func _follow(skeleton: Skeleton3D, place: Transform3D, was: PackedVector3Array, delta: float) -> void:
+    for i in COUNT:
+        var pose := skeleton.get_bone_global_pose(index[i])
+        goal[i] = place * (pose.origin + pose.basis.y * CROWN_UP if i == CROWN else pose.origin)
+    at = goal.duplicate()
+    if not started or at[SPINE].distance_to(was[SPINE]) > 3.:
+        started = true
+        speed.fill(Vector3.ZERO)
+        foot_last = [goal[ANKLE_L], goal[ANKLE_R]]
+        return
+    if delta <= 0.:
+        return
+    _footfall(delta)
+    for i in COUNT:
+        speed[i] = ((goal[i] - was[i]) / delta).limit_length(5.)
 
 ## A foot that stops against the ground has taken the weight. The body sinks onto it.
 func _footfall(delta: float) -> void:
@@ -436,7 +504,13 @@ func _land(old: PackedVector3Array, dt: float) -> void:
 ## fingers and the roll of each limb, stay as animated.
 func _pose(skeleton: Skeleton3D, place: Transform3D) -> void:
     var into := place.affine_inverse()
-    var x := into * at
+    var shown := at
+    var k := _eased()
+    if k > 0.:
+        shown = at.duplicate()
+        for i in COUNT:
+            shown[i] = at[i].lerp(goal[i], k)
+    var x := into * shown
     var t := into * goal
     var hips := _frame(x[HIP_L] - x[HIP_R], x[SPINE] - (x[HIP_L] + x[HIP_R]) * .5) \
         * _frame(t[HIP_L] - t[HIP_R], t[SPINE] - (t[HIP_L] + t[HIP_R]) * .5).transposed()
