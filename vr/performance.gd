@@ -2,7 +2,7 @@ extends MeshInstance3D
 ## A single stereo-safe panel, redrawn twice a second only while visible.
 ## The timestamp interval measures delivered app frames, not GPU duration.
 
-const SIZE := Vector2i(1236, 150)
+const SIZE := Vector2i(1456, 150)
 const PERIOD_USEC := 500000
 @onready var culling = %Visibility
 @onready var horde: Node = get_tree().root.find_child("Horde", true, false)
@@ -29,7 +29,7 @@ func _compare() -> void:
     # Start a fresh interval so the next sample measures one mode only.
     start_usec = Time.get_ticks_usec()
     start_frames = Engine.get_frames_drawn()
-    values = ["–", "–", "–", "–", "–"]
+    values = ["–", "–", "–", "–", "–", _warp()]
     canvas.queue_redraw()
     display.render_target_update_mode = SubViewport.UPDATE_ONCE
 
@@ -104,9 +104,14 @@ func _sample(fps: float) -> void:
     var count := str(tris)
     for pos in range(count.length()-3, 0, -3):
         count = count.insert(pos, ",")
-    values = ["%.1f" % fps, "%.1f" % (1000. / fps) if fps > 0. else "–", count, str(calls), str(horde.alive()) if horde else "–"]
+    values = ["%.1f" % fps, "%.1f" % (1000. / fps) if fps > 0. else "–", count, str(calls), str(horde.alive()) if horde else "–", _warp()]
     canvas.queue_redraw()
     display.render_target_update_mode = SubViewport.UPDATE_ONCE
+
+## With it on the game draws half the frames and the headset makes the rest: 36 here is 72 seen.
+func _warp() -> String:
+    var warp: Object = Engine.get_singleton("OpenXRFbSpaceWarpExtension") if Engine.has_singleton("OpenXRFbSpaceWarpExtension") else null
+    return "ON" if warp and warp.is_enabled() else "OFF"
 
 func _draw_readout() -> void:
     var plate := StyleBoxFlat.new()
@@ -115,8 +120,8 @@ func _draw_readout() -> void:
     plate.set_border_width_all(2)
     plate.set_corner_radius_all(16)
     canvas.draw_style_box(plate, Rect2(Vector2.ZERO, Vector2(SIZE)))
-    var labels := ["FPS", "MS / FRAME", "TRIANGLES", "DRAW CALLS", "ZOMBIES", "CULLING"]
-    var bounds := [0, 174, 392, 674, 896, 1076, SIZE.x]
+    var labels := ["FPS", "MS / FRAME", "TRIANGLES", "DRAW CALLS", "ZOMBIES", "SPACEWARP", "CULLING"]
+    var bounds := [0, 174, 392, 674, 896, 1076, 1296, SIZE.x]
     var font := ThemeDB.fallback_font
     for i in labels.size():
         var x: int = bounds[i]
@@ -124,5 +129,5 @@ func _draw_readout() -> void:
         if i:
             canvas.draw_line(Vector2(x,30), Vector2(x,120), Color("47443b"), 2.)
         canvas.draw_string(font, Vector2(x,49),labels[i],HORIZONTAL_ALIGNMENT_CENTER,w,26,Color("dfbd80"))
-        var value: String = values[i] if i < 5 else ("ON" if culling.enabled else "OFF")
+        var value: String = values[i] if i < 6 else ("ON" if culling.enabled else "OFF")
         canvas.draw_string(font, Vector2(x,112),value,HORIZONTAL_ALIGNMENT_CENTER,w,46,Color("f9f6e9"))

@@ -17,6 +17,10 @@ var limit := 1.6
 var handle := Vector3.ZERO
 var locked := false
 var angle := 0.
+# Where it was, and how long ago, when its speed was last taken.
+var last := 0.
+var since := 0.
+var sampled := -1
 var speed := 0.
 var held := false
 var grip_offset := 0.
@@ -48,6 +52,8 @@ func _hand_angle(point: Vector3) -> float:
 func grab(point: Vector3) -> void:
     held = true
     speed = 0.
+    last = angle
+    since = 0.
     grip_offset = angle_difference(_hand_angle(point), rotation.y)
     set_physics_process(true)
 
@@ -79,7 +85,13 @@ func drag(point: Vector3, delta: float) -> float:
     return 0.
 
 func _turn(to: float, delta: float) -> void:
-    speed = lerpf(speed, (to - angle) / delta, .5)
+    since += delta
+    if Engine.get_process_frames() != sampled:
+        # The hand moves once a frame, however many physics ticks that takes.
+        sampled = Engine.get_process_frames()
+        speed = lerpf(speed, (to - last) / since, .5)
+        last = to
+        since = 0.
     angle = to
     rotation.y = rest + way * angle
     if absf(speed) > 1.1 and creak_cool <= 0. and not locked:

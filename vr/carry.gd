@@ -28,6 +28,9 @@ var cue := AudioStreamPlayer3D.new()
 var velocity_hint := Vector3.ZERO
 var spin_hint := Vector3.ZERO
 var last_pose: Transform3D
+# With SpaceWarp there are two physics ticks to a frame, and the hand only moves on the first.
+var sampled := -1
+var since := 0.
 var owner_hand := -1
 var quiet := .4
 var boxes: Array[CollisionShape3D] = []
@@ -86,11 +89,19 @@ func take(index: int, pose: Transform3D) -> void:
     velocity_hint = Vector3.ZERO
     spin_hint = Vector3.ZERO
     last_pose = pose
+    since = 0.
     global_transform = pose
     reset_physics_interpolation()
     _sound(TOUCH)
 
 func follow(pose: Transform3D, delta: float) -> void:
+    since += delta
+    if Engine.get_process_frames() == sampled:
+        global_transform = pose
+        return
+    sampled = Engine.get_process_frames()
+    delta = since
+    since = 0.
     # Sample in world space so a moving player can let go naturally. Ignore
     # tracking jumps and never turn the initial pickup snap into a throw.
     var change := pose.origin - last_pose.origin

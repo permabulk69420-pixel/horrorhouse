@@ -113,6 +113,7 @@ func walk(move: Vector2, turn: float, delta: float) -> void:
             vitals.hurt(vitals.MAX)
     elif position.y < -4. and not coast:
         transform = spawn
+        _jumped()
         velocity = Vector3.ZERO
         travel = Vector3.ZERO
 
@@ -120,6 +121,12 @@ func walk(move: Vector2, turn: float, delta: float) -> void:
 func _wash_up() -> void:
     if position.z > 196. and position.x > -110. and position.y < 1.5:
         position = WASHED_UP
+        _jumped()
         velocity = Vector3.ZERO
         travel = Vector3.ZERO
         falling = 0.
+
+## The headset must not smear one place into the other between frames.
+func _jumped() -> void:
+    if immersive and Engine.has_singleton("OpenXRFbSpaceWarpExtension"):
+        Engine.get_singleton("OpenXRFbSpaceWarpExtension").skip_space_warp_frame()
