@@ -23,6 +23,7 @@ from scipy import ndimage
 FLOOR = -0.6
 BOUNDS = (-92.0, 196.0, 184.0, 160.0)  # x, z, width, depth of the painted maps
 CACHE = Path("tools/cache")
+UP = 0.09  # the floors stand this much above the turf, so that no grass shows through
 LENS = 29.4  # height of the middle of the optic above the foot of the tower
 r = Random(1871)
 u = r.uniform
@@ -66,7 +67,7 @@ def rock():
         slice_ = f[:, level, :]
         v = v.astype(np.float32)
         # The turf is thinned harder than the faces, which need their corners.
-        v, t = fast_simplification.simplify(v, t.astype(np.int32), target_count=62000, agg=3)
+        v, t = fast_simplification.simplify(v, t.astype(np.int32), target_count=50000, agg=5)
         roof = f[:, level + 2 :, :].min(axis=1)
         # Depth of the sea bed below the surface.
         solid = f[:, : level + 1, :] < 0
@@ -176,7 +177,7 @@ def ways():
     draw(path, [(1, 256), (5, 268), (9, 284), (11.5, 300), (lx - 0.6, lz - 9)], 2.5)
     ring = [(lx + 8.3 * sin(a), lz - 8.3 * cos(a)) for a in np.linspace(0, 2 * pi, 17)]
     draw(path, ring, 1.7)
-    draw(path, [(-2, 257), (-6, 264), (kx + 1.5, kz - 6.5), (kx + 1.0, kz - 4.4)], 1.9)
+    draw(path, [(-2, 257), (-6, 264), (kx + 0.2, kz - 6.8), (kx - 0.79, kz - 4.4)], 1.9)
     draw(path, [(9.5, 287), (16, 292), (ex - 8.5, ez), (ex - 5.4, ez)], 2.1)
     draw(path, [(kx - 3, kz - 6), (-23, 268), (-24.5, 279), (-26, 291), (-29.6, 293.2)], 1.5)
     draw(earth, [(kx + 3, kz + 5.4), (-6, 290), (3, 305), (lx - 7, lz - 5)], 1.1)
@@ -192,7 +193,7 @@ def ways():
     green = np.maximum(np.asarray(earth.filter(ImageFilter.GaussianBlur(3)), float), red * 0.9) + rough * 9
     X, Z = np.meshgrid(x0 + (np.arange(size) + 0.5) * w / size, z0 + (np.arange(size) + 0.5) * d / size)
     lip = c.inside(X, Z)
-    bare = np.clip((3.4 - lip) / 3.4, 0, 1) * 190 + np.clip(rough * 90 - 105, 0, 200)
+    bare = np.clip((1.5 - lip) / 1.5, 0, 1) * 150 + np.clip(rough * 90 - 105, 0, 200)
     bare *= np.clip((red + 30) < 90, 0.15, 1)
     out = np.dstack((red, green, bare))
     Image.fromarray(np.uint8(np.clip(np.rint(out), 0, 255))).save("art/ways.png")
@@ -216,7 +217,9 @@ def shore():
     # The beach shelves, the cliffs plunge.
     deep = ndimage.gaussian_filter(np.clip(look(bed), 0, 6), 4)
     deep = np.minimum(deep, away * 1.3 + 0.05)
-    open_ = ndimage.gaussian_filter((look(roof) > 0).astype(np.float32), 9)
+    # Light still gets in from the side beneath the point, and dies away into the cave.
+    under = ndimage.distance_transform_edt(look(roof) <= 0, sampling=(d / size, w / size))
+    open_ = ndimage.gaussian_filter(np.exp(-np.maximum(0, under - 3.5) / 6.5), 5)
     out = np.dstack((away / 14, deep / 6, open_))
     Image.fromarray(np.uint8(np.clip(np.rint(out * 255), 0, 255))).save("art/shore.png")
     return x, z, line
@@ -320,7 +323,7 @@ def station():
     place("Lens", x, y + LENS, z, name="Lens")
     for key, at in (("Cottage", c.COTTAGE), ("Engine", c.ENGINE)):
         for part in (key, key + "Roof", key + ("Rooms" if key == "Cottage" else "Room")):
-            place(part, at[0], c.level(at), at[1], name=part)
+            place(part, at[0], c.level(at) + UP, at[1], name=part)
 
 
 def stand(key, x, z, yaw=0.0, sink=0.0, zone=None):
@@ -339,6 +342,22 @@ def runs(path, key, zone, sink=0.0, swap=(), swap_key=None, length=3.0):
             x, z = ax + (bx - ax) * t, az + (bz - az) * t
             place(swap_key if n in swap else key, x, height(x, z) - sink, z, atan2(-(bz - az), bx - ax), name=zone + str(n // 5))
             n += 1
+
+
+def ramp(a, b, width, thick=0.2):
+    """A smooth slope for the feet from a to b. The player cannot climb a step."""
+    dx, dy, dz = (q - p for p, q in zip(a, b))
+    run = hypot(dx, dz)
+    span = hypot(run, dy)
+    drop = thick / 2
+    mid = [(p + q) / 2 for p, q in zip(a, b)]
+    lean = -dy / span
+    # Half the thickness below the slope, square to it.
+    mid[0] += -dx / run * lean * drop * -1 if run else 0
+    mid[2] += -dz / run * lean * drop * -1 if run else 0
+    mid[1] -= run / span * drop
+    with g.local(*mid, atan2(dx, dz)):
+        g.collision((0, 0, 0), (width, thick, span), atan2(-dy, run))
 
 
 def yard():
@@ -379,7 +398,16 @@ def yard():
     stand("Crates", ex - 6.6, ez - 4.4, 0.5, 0.01, "EngineYard")
     for x, z, a in ((ex - 6.4, ez + 3.9, 0.3), (ex - 7.1, ez + 3.5, 1.3), (ex - 6.6, ez + 3.1, 2.2)):
         stand("OilDrum", x, z, a, 0.0, "EngineYard")
-    place("OilStore", c.OIL[0], c.level(c.OIL), c.OIL[1], name="OilStore")
+    place("OilStore", c.OIL[0], c.level(c.OIL) + UP, c.OIL[1], name="OilStore")
+    # Up on to the doorsteps.
+    for zone, at, a, b, w in (
+        ("Cottage", c.COTTAGE, (-0.79, -6.2), (-0.79, -4.66), 2.2),
+        ("Cottage", c.COTTAGE, (4.17, 5.2), (4.17, 3.75), 1.6),
+        ("Engine", c.ENGINE, (-6.6, 0.0), (-5.0, 0.0), 3.2),
+        ("OilStore", c.OIL, (-2.9, 0.0), (-1.6, 0.0), 1.5),
+    ):
+        with g.local(at[0], c.level(at), at[1], name=zone):
+            ramp((a[0], -0.04, a[1]), (b[0], UP, b[1]), w)
 
 
 def cove():
@@ -393,6 +421,10 @@ def cove():
     place("Buoy", -45.6, beach(-45.6, 293.4) - 0.12, 293.4, 0.7, name="Beach")
     for x, z, a in ((-47.2, 283.0, 0.5), (-43.4, 262.6, 2.1), (-49.0, 268.8, 1.2)):
         place("Driftwood", x, beach(x, z) - 0.04, z, a, name="Beach")
+    # On to the slab at the foot of the stairs from any side.
+    for a, b, w in (((-47.2, 266.5), (-45.7, 266.5), 1.5), ((-45.0, 264.6), (-45.0, 265.95), 1.6), ((-45.0, 268.6), (-45.0, 267.05), 1.6)):
+        with g.local(name="Beach"):
+            ramp((a[0], beach(*a) - 0.04, a[1]), (b[0], -11.815, b[1]), w)
     place("Coil", -41.6, beach(-41.6, 291.6), 291.6, 0.3, name="Beach")
 
 

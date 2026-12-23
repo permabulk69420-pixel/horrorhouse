@@ -6,6 +6,7 @@ grounds kits sit in a row far out of the way, each about its own base centre.
 """
 
 import sys
+from contextlib import contextmanager
 from math import atan2, ceil, cos, degrees, hypot, pi, sin
 from pathlib import Path
 from random import Random
@@ -22,39 +23,44 @@ from blendkit import (X, Y, Z, beam, block, bulb, finish, frame, glass, lantern,
 import coast as c
 
 # ---------------------------------------------------------------- finishes
-deckw = ("barnwood", (1.08, 1.07, 1.04))  # salt-bleached walking timber
-deck2 = ("barnwood", (0.92, 0.90, 0.86))
-oldw = ("barnwood", (0.74, 0.72, 0.68))  # structural timber
-darkw = ("barnwood", (0.52, 0.49, 0.45))
-wetw = ("barnwood", (0.34, 0.33, 0.29))
+def grey(surface, k, warm=(1.0, 0.99, 0.96)):
+    """One hue per family: pieces differ in brightness alone."""
+    return (surface, tuple(round(k * w, 3) for w in warm))
+
+
+deckw = grey("barnwood", 1.07)  # salt-bleached walking timber
+deck2 = grey("barnwood", 0.93)
+oldw = grey("barnwood", 0.74)  # structural timber
+darkw = grey("barnwood", 0.52)
+wetw = grey("barnwood", 0.34)
 weedw = ("barnwood", (0.20, 0.30, 0.16))
 freshw = ("barnwood", (1.30, 1.10, 0.86))  # splintered breaks
-tar = ("barnwood", (0.34, 0.31, 0.30))
-tarred = ("barnwood", (0.25, 0.23, 0.23))
+tar = grey("barnwood", 0.33)
+tarred = grey("barnwood", 0.24)
 rust = ("steel", (0.78, 0.55, 0.40))
 rustd = ("steel", (0.46, 0.32, 0.25))
 iron = ("steel", (0.30, 0.32, 0.37))
 galv = ("steel", (0.62, 0.68, 0.74))
-whitew = ("paint", (1.75, 1.78, 1.72))  # flaking whitewash
-greyp = ("paint", (1.15, 1.22, 1.20))
-greenp = ("paint", (0.55, 0.92, 0.72))
-bluep = ("paint", (0.50, 0.78, 1.10))
+whitew = ("ivory", (1.12, 1.09, 0.99))  # old whitewash
+greyp = ("ivory", (0.66, 0.65, 0.60))  # weathered white board
+greenp = ("paint", (1.05, 1.05, 1.05))  # peeling teal
+bluep = ("paint", (0.85, 0.85, 0.85))
 redp = ("enamel", (0.52, 0.11, 0.07))
 creamp = ("enamel", (0.82, 0.79, 0.66))
 orange = ("enamel", (0.86, 0.32, 0.06))
 yellowp = ("enamel", (0.80, 0.60, 0.10))
 blacke = ("enamel", (0.07, 0.07, 0.08))
-dstone = ("slab", (1.20, 1.20, 1.17))  # dressed stone
-stone1 = ("slab", (1.02, 1.02, 1.00))
-stone2 = ("slab", (0.82, 0.84, 0.82))
-stone3 = ("slab", (1.14, 1.08, 0.96))
+dstone = grey("slab", 1.18, (1.0, 1.0, 0.98))  # dressed stone
+stone1 = grey("slab", 1.02, (1.0, 1.0, 0.98))
+stone2 = grey("slab", 0.82, (1.0, 1.0, 0.98))
+stone3 = grey("slab", 1.11, (1.0, 1.0, 0.98))
 rock = ("shale", (1.05, 1.08, 1.10))
 rubber = ("hide", (0.13, 0.14, 0.17))
-ropec = ("cloth", (0.66, 0.55, 0.36))
+ropec = ("straw", (0.82, 0.66, 0.46))
 netc = ("cloth", (0.22, 0.34, 0.28))
 netb = ("cloth", (0.16, 0.20, 0.30))
 canvas = ("ivory", (0.27, 0.34, 0.24))
-sheetc = ("ivory", (0.88, 0.90, 0.86))
+sheetc = ("enamel", (0.80, 0.80, 0.76))
 wool = ("cloth", (0.45, 0.16, 0.12))
 wax = ("ivory", (1.15, 1.05, 0.82))
 weed = ("cloth", (0.10, 0.17, 0.05))
@@ -258,7 +264,7 @@ def stone(p, size, spec=stone1, jit=0.02, bevel=0.0, rot=None):
     return part("Stone", spec, pts, bk.sides, p, rot, bevel)
 
 
-def lump(p, r, spec=rock, sq=(1, 0.7, 1), n=7, rings=4, jit=0.25, label="Rock"):
+def lump(p, r, spec=rock, sq=(1, 0.7, 1), n=7, rings=4, jit=0.25, label="Rock", soft=0.0):
     """A closed irregular boulder or pebble."""
     verts = [(0, -r * sq[1], 0)]
     for i in range(1, rings):
@@ -275,7 +281,9 @@ def lump(p, r, spec=rock, sq=(1, 0.7, 1), n=7, rings=4, jit=0.25, label="Rock"):
             faces.append((a, b, b + n, a + n))
     top = len(verts) - 1
     faces += [(top, 1 + (rings - 2) * n + j, 1 + (rings - 2) * n + (j + 1) % n) for j in range(n)]
-    mesh(label, spec, verts, faces, center=p)
+    ob = mesh(label, spec, verts, faces, center=p)
+    if soft:
+        smooth(ob, soft)
 
 
 def wallbox(a, b, y0, y1, thick=0.12):
@@ -293,8 +301,10 @@ def ramp(top, bottom, width, thick=0.2):
     rise = -d.y
     ang = atan2(rise, run)
     mid = (top + bottom) / 2
-    with frame(mid.x, mid.y - thick / 2 / cos(ang), mid.z, atan2(d.x, d.z)):
-        solid((0, 0, 0), (width, thick, hypot(run, rise)), ang)
+    with frame(mid.x, mid.y, mid.z, atan2(d.x, d.z)):
+        # Set in by half the thickness square to the slope, so the walking face runs
+        # exactly from end to end, with a hair of overlap on to the floors it joins.
+        solid((0, -cos(ang) * thick / 2, -sin(ang) * thick / 2), (width, thick, hypot(run, rise) + 0.06), ang)
 
 
 # ================================================================ 1. cliff stairs
@@ -457,18 +467,18 @@ def cliff_stairs():
         wallbox((-32.24, 291.0), (-32.24, 293.9), top_y, top_y + 1.15)
         wallbox((-32.2, 293.94), (-28.3, 293.94), top_y, top_y + 1.15)
         wallbox((-30.5, 290.98), (-28.3, 290.98), top_y, top_y + 1.15)
-        # Sleeper boards down on to the grass.
-        gy = land_below(-27.0, 12.0, 292.45) + 0.03
-        for k in range(5):
-            x0 = -28.3 + k * 0.27
-            y = top_y + (gy - top_y) * (k + 0.5) / 5
-            block("Threshold board", deck2, (x0 + 0.13, y - 0.035, 292.45), (0.25, 0.06, 1.9), 0.01,
-                  rot=Matrix.Rotation(atan2(gy - top_y, 1.35), 3, "Z"))
-        with frame(-28.35, 0, 292.45):
-            L = 1.45
-            ang = atan2(top_y - gy, L)
-            with frame(L / 2, (top_y + gy) / 2 - 0.1 / cos(ang), 0, pi / 2):
-                solid((0, 0, 0), (2.0, 0.2, hypot(L, top_y - gy)), ang)
+        # A boardwalk on to the grass: no step anywhere between turf and platform.
+        end_x, end_y = -26.2, float(c.ground(-26.2, 292.5)) - 0.02
+        L = end_x + 28.3
+        tilt = atan2(end_y - top_y, L)
+        count = 8
+        for k in range(count):
+            t = (k + 0.5) / count
+            block("Threshold board", (deckw, deck2)[k % 3 == 1], (-28.3 + L * t, top_y + (end_y - top_y) * t - 0.03, 292.45),
+                  (L / count - 0.012, 0.055, 2.15), 0.009, rot=Matrix.Rotation(tilt, 3, "Z"))
+        for z in (291.55, 293.35):
+            plank((-28.35, top_y - 0.11, z), (end_x, end_y - 0.11, z), 0.1, 0.11, darkw, 0.01)
+        ramp((end_x, end_y, 292.45), (-28.3, top_y, 292.45), 2.3)
         a = bent(-31.6, 291.5, top_y - 0.24, 0.62, (1, 0, 0))
         b = bent(-31.0, 293.4, top_y - 0.24, 0.9, (1, 0, 0))
         braces_between(a, b)
@@ -500,7 +510,10 @@ def cliff_stairs():
             p, q = outline[i], outline[(i + 1) % len(outline)]
             handrail((p[0], land_y, p[1]), (q[0], land_y, q[1]), broken=(3,) if i == 3 else ())
             wallbox(p, q, land_y, land_y + 1.15)
-        solid((-30.75, land_y - 0.13, 274.4), (2.6, 0.26, 2.55))
+        with frame(T2.x, land_y - 0.13, T2.z, atan2(-d2h.x, -d2h.z)):
+            # local +z runs back up from the head of flight two
+            lat = -1 if Vector((d2h.z, 0, -d2h.x)).dot(B1 - T2) > 0 else 1
+            solid((-0.13 * lat, 0, 1.2), (2.2, 0.26, 2.4))
         land_bent = bent(-30.5, 275.0, land_y - 0.25, 0.75, (1, 0, 0))
         land_bent2 = bent(-30.9, 273.6, land_y - 0.25, 0.7, (1, 0, 0))
         braces_between(prev, land_bent)
@@ -518,7 +531,11 @@ def cliff_stairs():
         # A flat stone to step on to.
         stone((B2.x + d2h.x * 0.45, foot_y - 0.13, B2.z + d2h.z * 0.45), (1.6, 0.22, 1.1), stone2, 0.06, 0.03,
               rot=Matrix.Rotation(atan2(d2h.x, d2h.z), 3, "Y"))
-        solid((B2.x, foot_y - 0.12, B2.z), (1.5, 0.2, 1.2))
+        slab_y = foot_y - 0.02
+        with frame(B2.x, slab_y - 0.1, B2.z, atan2(d2h.x, d2h.z)):
+            solid((0, 0, 0.27), (1.6, 0.2, 0.7))
+        far = B2 + d2h * 1.6
+        ramp((B2.x + d2h.x * 0.6, slab_y, B2.z + d2h.z * 0.6), (far.x, min(slab_y - 0.04, land_below(far.x, -8.0, far.z) - 0.02), far.z), 1.6)
 
 
 
@@ -564,7 +581,7 @@ def coil(x, y, z, r=0.32, turns=5, thick=0.024):
         layer = 0.5 * thick * (i // 16 % 2)
         pts.append((x + k * cos(a) + rng.uniform(-0.006, 0.006), y + thick + layer, z + k * sin(a) + rng.uniform(-0.006, 0.006)))
     pts += [(x + r * 0.2, y + thick * 2.4, z + 0.1), (x + r * 1.25, y + thick, z + 0.25), (x + r * 1.7, y + thick, z + 0.05)]
-    rope(pts, thick, ropec, 5, "Coiled rope")
+    rope(pts[:-4] + bk.spline(pts[-4:], 0.09), thick, ropec, 5, "Coiled rope")
 
 
 def fishbox(x, y, z, a=0.0, spec=bluep):
@@ -688,7 +705,7 @@ def hand_crane(x, y, z, a=0.0):
     solid((x, y + 0.7, z), (0.5, 1.4, 0.55))
 
 
-rope_dark = ("cloth", (0.34, 0.28, 0.18))
+rope_dark = ("straw", (0.45, 0.36, 0.24))
 
 
 # ================================================================ 2. jetty
@@ -1005,8 +1022,8 @@ def gate_leaf(name, slot, s):
     # Scrollwork: an overthrow of paired curls in the middle band.
     def scroll(cu, cy, r, turn, start):
         pts = []
-        for i in range(19):
-            t = i / 18
+        for i in range(13):
+            t = i / 12
             a = start + turn * t * 7.0
             k = r * (1 - 0.74 * t)
             pts.append((s * (cu + k * cos(a)), cy + k * sin(a), 0.016))
@@ -1039,8 +1056,8 @@ def post_sign(name, slot, key, w, h, height, post_gap=None, hood=False):
     for x in posts:
         z = 0 if gap else -0.055
         block("Sign post", oldw, (x, (top + 0.1) / 2 - 0.05, z), (0.11, top + 0.2, 0.11), 0.014)
-        mesh("Post cap", darkw, [(x - 0.07, top + 0.14, z - 0.07), (x + 0.07, top + 0.14, z - 0.07), (x + 0.07, top + 0.14, z + 0.07),
-                                 (x - 0.07, top + 0.14, z + 0.07), (x, top + 0.23, z)], [(0, 1, 4), (1, 2, 4), (2, 3, 4), (3, 0, 4), (3, 2, 1, 0)])
+        mesh("Post cap", darkw, [(x - 0.07, top + 0.095, z - 0.07), (x + 0.07, top + 0.095, z - 0.07), (x + 0.07, top + 0.095, z + 0.07),
+                                 (x - 0.07, top + 0.095, z + 0.07), (x, top + 0.19, z)], [(0, 1, 4), (1, 2, 4), (2, 3, 4), (3, 0, 4), (3, 2, 1, 0)])
         for k in range(3):
             lump((x + rng.uniform(-0.1, 0.1), 0.03, z + rng.uniform(-0.1, 0.1)), rng.uniform(0.06, 0.1), rock, n=6, rings=3)
     for i in range(3):
@@ -1083,8 +1100,7 @@ def face_stone(x0, x1, y0, y1, z, out, inner, spec, wob0=0.0, wob1=0.0):
 
 
 COURSES = [(0.0, 0.29), (0.29, 0.51), (0.51, 0.70), (0.70, 0.85), (0.85, 0.97)]
-DRY = [("slab", (0.95, 0.96, 0.93)), ("shale", (1.55, 1.60, 1.58)), ("slab", (0.74, 0.77, 0.74)), ("shale", (1.2, 1.25, 1.22)),
-       ("slab", (1.05, 1.0, 0.9)), ("shale", (1.75, 1.72, 1.6))]
+DRY = [grey("slab", k, (1.0, 1.0, 0.98)) for k in (0.96, 1.02, 0.89, 0.92, 1.04, 0.98)]
 
 
 def half_at(y):
@@ -1161,7 +1177,9 @@ def wall_gap():
         lump((x, r * 0.4 + heap, z), r, DRY[rng.randrange(len(DRY))], (1.25, 0.6, 1.0), 5, 3, 0.3, "Fallen stone")
     for s in (-1, 1):
         solid((s * 1.14, 0.6, 0), (0.72, 1.2, 0.52))
-    solid((0, 0.11, 0.05), (1.5, 0.22, 0.8))
+    solid((0, 0.08, 0.05), (1.5, 0.16, 0.5))
+    for side in (-1, 1):
+        ramp((0, 0.16, 0.05 + side * 0.25), (0, -0.01, 0.05 + side * 0.75), 1.5)
 
 
 railr = ("steel", (0.52, 0.36, 0.27))
@@ -1279,8 +1297,9 @@ def weather_mast():
     for x, y0, y1 in ((-1.05, 7.35, 7.85), (-1.05, 6.75, 7.25)):
         roundbar((x, y0, 0.2), (x, y1, 0.2), 0.27, blacke, 0.012, 12, "Storm cone")
     roundbar((-1.05, 8.6, 0.2), (-1.05, 7.82, 0.2), 0.006, ropec, n=4, label="Halyard")
-    rope([(-1.05, 6.75, 0.2), (-0.55, 3.6, 0.24), (-0.3, 1.15, 0.33)], 0.007, ropec, 3)
-    block("Cleat", iron, (-0.3, 1.1, 0.33), (0.05, 0.14, 0.05), 0.008)
+    foot = legp(1, 1.15)
+    rope([(-1.05, 6.75, 0.2), (-0.6, 3.6, 0.0), tuple(foot + V(-0.035, 0, 0))], 0.007, ropec, 3)
+    block("Cleat", iron, foot + V(-0.03, -0.03, 0), (0.05, 0.16, 0.05), 0.008)
     for i in range(3):
         a = tau * i / 3 + pi / 2
         for h, r in ((7.0, 3.2), (11.2, 4.6)):
@@ -1512,6 +1531,8 @@ def privy():
         solid((x, 1.1, z), (w_, 2.2, d_))
     solid((0, 0.34, -0.45), (W, 0.55, 0.6))
     solid((0, 0.06, 0), (W, 0.14, D))
+    ramp((0, 0.13, D / 2), (0, -0.01, D / 2 + 0.45), W - 0.2)
+    block("Door stone", stone2, (0, 0.02, D / 2 + 0.2), (0.9, 0.09, 0.36), 0.02)
 
 
 oak_ = ("oak", (0.8, 0.78, 0.75))
@@ -1549,9 +1570,10 @@ def coal_bunker():
         for z in (-0.35, 0.35):
             block("Lid strap", rust, (0, 0.065 - z * 0.17, z), (0.9, 0.012, 0.055), 0, rot=rot)
     for i in range(5):
-        plank((0.12 + i * 0.182, 1.13, -0.62), (0.12 + i * 0.182, 2.1, -0.82), 0.175, 0.034, darkw, 0.006, up=(0, 0, 1))
-    for y in (1.3, 1.9):
-        block("Lid strap", rust, (0.48, y, -0.64 - (y - 1.13) * 0.2), (0.9, 0.055, 0.012))
+        z = -0.4 + i * 0.182
+        plank((1.3, 0.02, z), (1.0, 0.99, z), 0.175, 0.034, darkw, 0.006, up=(1, 0.3, 0))
+    for t in (0.22, 0.8):
+        block("Lid strap", rust, (1.325 - 0.3 * t, 0.02 + 0.97 * t, -0.036), (0.012, 0.055, 0.9), 0, rot=Matrix.Rotation(0.3, 3, "Z"))
     for i in range(48):
         x = rng.uniform(-0.75, 0.75)
         z = rng.uniform(-0.42, 0.4)
@@ -1608,11 +1630,21 @@ def washing_line():
 
 def path_post():
     yard("PathPost", 19)
-    pts = []
-    for y, w, d_ in ((-0.1, 0.2, 0.17), (0.34, 0.18, 0.15), (0.43, 0.14, 0.12), (0.47, 0.06, 0.05)):
-        pts += [(-w / 2, y, -d_ / 2), (w / 2, y, -d_ / 2), (w / 2, y, d_ / 2), (-w / 2, y, d_ / 2)]
-    faces = [(k * 4 + i, k * 4 + (i + 1) % 4, k * 4 + 4 + (i + 1) % 4, k * 4 + 4 + i) for k in range(3) for i in range(4)] + [(0, 1, 2, 3), (15, 14, 13, 12)]
-    mesh("Way stone", ("ivory", (1.5, 1.52, 1.45)), pts, faces, 0.012)
+
+    def ring_(y, w, d_):
+        return [(-w / 2, y, -d_ / 2), (w / 2, y, -d_ / 2), (w / 2, y, d_ / 2), (-w / 2, y, d_ / 2)]
+
+    def band(label, spec, rings, lid):
+        pts = [p for r in rings for p in ring_(*r)]
+        faces = [(k * 4 + i, k * 4 + (i + 1) % 4, k * 4 + 4 + (i + 1) % 4, k * 4 + 4 + i) for k in range(len(rings) - 1) for i in range(4)]
+        if lid:
+            t = (len(rings) - 1) * 4
+            faces.append((t, t + 1, t + 2, t + 3))
+        ob = mesh(label, spec, pts, faces, closed=False)
+        _face_out(ob, V(0, 0.15, 0))
+
+    band("Way stone foot", grey("ivory", 0.48, (1.0, 0.96, 0.87)), [(-0.1, 0.202, 0.172), (0.11, 0.194, 0.163)], False)
+    band("Way stone", grey("ivory", 0.93, (1.0, 0.98, 0.93)), [(0.11, 0.194, 0.163), (0.34, 0.18, 0.15), (0.43, 0.14, 0.12), (0.47, 0.06, 0.05)], True)
     for k in range(3):
         lump((rng.uniform(-0.14, 0.14), 0.0, rng.uniform(-0.12, 0.12)), 0.05, rock, n=5, rings=3)
     solid((0, 0.22, 0), (0.2, 0.46, 0.17))
@@ -1642,7 +1674,7 @@ def barrow():
             block("End board", deck2, (0, 0.47 + k * 0.122, z + tilt * (k * 0.11)), (w_ + k * 0.05, 0.115, 0.022), 0.005,
                   rot=Matrix.Rotation(tilt, 3, "X"))
     for i in range(16):
-        lump((rng.uniform(-0.17, 0.17), 0.45 + rng.uniform(0, 0.06), rng.uniform(-0.3, 0.3)), rng.uniform(0.06, 0.09), rock if i % 3 else soilc, (1, 0.7, 1), 5, 3, 0.35)
+        lump((rng.uniform(-0.17, 0.17), 0.45 + rng.uniform(0, 0.06), rng.uniform(-0.3, 0.3)), rng.uniform(0.06, 0.09), rock if i % 3 else soilc, (1, 0.7, 1), 6, 4, 0.18)
     solid((0, 0.36, -0.02), (0.66, 0.72, 1.35))
 
 
@@ -1720,7 +1752,7 @@ def coil_kit():
 def buoy():
     yard("Buoy", 25)
     M = Matrix.Translation((0, 0.78, 0)) @ Matrix.Rotation(1.12, 4, "Z")
-    red = ("steel", (0.85, 0.22, 0.14))
+    red = ("steel", (0.44, 0.17, 0.12))
 
     def turned(label, spec, profile, sides=18):
         verts, faces = [], []
@@ -1733,9 +1765,9 @@ def buoy():
                     p, q = (i - 1) * sides + j, (i - 1) * sides + (j + 1) % sides
                     faces.append((p, p + sides, q + sides, q))
         faces += [tuple(range(sides)), tuple(range(len(verts) - 1, len(verts) - sides - 1, -1))]
-        mesh(label, spec, verts, faces)
+        smooth(mesh(label, spec, verts, faces), 0.6)
 
-    turned("Buoy hull", ("steel", (0.30, 0.20, 0.17)), [(-0.82, 0.25), (-0.66, 0.62), (-0.36, 0.86), (-0.04, 0.93)])
+    turned("Buoy hull", ("steel", (0.23, 0.19, 0.15)), [(-0.82, 0.25), (-0.66, 0.62), (-0.36, 0.86), (-0.04, 0.93)])
     turned("Buoy top", red, [(-0.04, 0.93), (0.3, 0.86), (0.62, 0.58), (0.74, 0.34), (0.78, 0.3)])
     turned("Rubbing band", rustd, [(-0.09, 0.945), (-0.07, 0.975), (0.01, 0.975), (0.03, 0.945)])
     for i in range(4):
@@ -1749,6 +1781,42 @@ def buoy():
         a = tau * i / 18
         p = M @ V(0.93 * cos(a), -0.02, 0.93 * sin(a))
         bolt(p + (M.to_3x3() @ V(cos(a), 0, sin(a))) * 0.045, M.to_3x3() @ V(cos(a), 0, sin(a)), 0.022)
+    # Rust breaking through the paint, weed and barnacle below the old waterline.
+    def skin(y):
+        prof = [(-0.82, 0.25), (-0.66, 0.62), (-0.36, 0.86), (-0.04, 0.93), (0.3, 0.86), (0.62, 0.58), (0.74, 0.34)]
+        return float(np.interp(y, [p[0] for p in prof], [p[1] for p in prof]))
+
+    def patch(label, spec, a0, y0, da, dy, lift=0.012):
+        pts = [M @ V(0, y0, 0)]
+        rim = []
+        for i in range(8):
+            t = tau * i / 8
+            k = rng.uniform(0.55, 1.2)
+            a, y = a0 + da * k * cos(t), min(0.72, max(-0.8, y0 + dy * k * sin(t)))
+            r = skin(y) + lift
+            rim.append(M @ V(r * cos(a), y, r * sin(a)))
+        r = skin(y0) + lift * 1.6
+        pts = [M @ V(r * cos(a0), y0, r * sin(a0))] + rim
+        ob = mesh(label, spec, pts, [(0, 1 + i, 1 + (i + 1) % 8) for i in range(8)], closed=False)
+        _face_out(ob, M @ V(0, y0, 0))
+
+    for i in range(16):
+        patch("Rust patch", ("steel", (0.36, 0.23, 0.15)), rng.uniform(0, tau), rng.uniform(0.0, 0.6), rng.uniform(0.1, 0.25), rng.uniform(0.05, 0.14))
+    for i in range(14):
+        patch("Weed skin", ("cloth", (0.055, 0.075, 0.028)), tau * i / 14 + rng.uniform(-0.2, 0.2), rng.uniform(-0.45, -0.12), rng.uniform(0.2, 0.34), rng.uniform(0.1, 0.24), 0.016)
+    for i in range(46):
+        a, y = rng.uniform(0, tau), rng.uniform(-0.55, -0.06)
+        out = V(cos(a), 0, sin(a))
+        p = out * skin(y) + Y * y
+        roundbar(M @ (p - out * 0.008), M @ (p + out * 0.03), rng.uniform(0.022, 0.042), barn, 0.006, 4, "Barnacle")
+    for i in range(20):
+        a, y = tau * i / 20 + rng.uniform(-0.1, 0.1), rng.uniform(-0.2, -0.05)
+        p = M @ V(skin(y) * cos(a) * 1.02, y, skin(y) * sin(a) * 1.02)
+        q = V(p.x + rng.uniform(-0.05, 0.05), max(0.02, p.y - rng.uniform(0.15, 0.4)), p.z + rng.uniform(-0.05, 0.05))
+        t = (M.to_3x3() @ V(-sin(a), 0, cos(a))) * rng.uniform(0.03, 0.06)
+        for flip in (False, True):
+            f = [(0, 1, 2)]
+            mesh("Weed", weed, [p - t, p + t, q], [f[0][::-1] if flip else f[0]], closed=False)
     torus("Mooring eye", rust, M @ V(0, -0.9, 0), M.to_3x3() @ Z, 0.11, 0.032, 12, 6)
     e = M @ V(0, -0.99, 0)
     chain([e, (e.x + 0.12, 0.08, e.z + 0.1), (e.x + 0.6, 0.04, e.z + 0.45), (e.x + 1.1, 0.04, e.z + 0.3), (e.x + 1.4, 0.04, e.z + 0.75)], rust, 0.2, 0.11, 0.022)
@@ -1760,7 +1828,10 @@ def driftwood():
     silver = ("barnwood", (1.25, 1.22, 1.15))
 
     def log(path, radii, sides=9):
-        sweep("Drift log", silver, path, radii, sides)
+        pts = bk.spline(path, 0.22)
+        along = np.linspace(0, 1, len(path))
+        rr = [float(np.interp(i / (len(pts) - 1), along, radii)) * (1 + rng.uniform(-0.12, 0.12)) for i in range(len(pts))]
+        sweep("Drift log", silver, pts, rr, max(5, sides - 2))
 
     log([(-1.5, 0.12, 0.2), (-0.9, 0.17, 0.05), (-0.2, 0.15, 0.1), (0.5, 0.18, -0.05), (1.2, 0.14, 0.02), (1.45, 0.16, 0.12)], [0.11, 0.17, 0.155, 0.135, 0.12, 0.05])
     log([(-0.8, 0.2, 0.05), (-1.05, 0.42, -0.2), (-1.1, 0.55, -0.45), (-1.35, 0.62, -0.55)], [0.085, 0.06, 0.035, 0.006], 7)
@@ -1826,10 +1897,1009 @@ def grounds():
     driftwood()
     telegraph_pole()
 
+
+# ================================================================ 3. boat shed
+SHED_FLOOR = 0.34  # above the anchor: clear of the highest shingle under the building
+varnish = ("oak", (0.95, 0.9, 0.82))
+hull_cream = ("enamel", (0.74, 0.72, 0.62))
+hull_red = ("enamel", (0.30, 0.09, 0.06))
+hull_blue = ("enamel", (0.10, 0.19, 0.30))
+zincr = ("steel", (0.50, 0.55, 0.60))
+jacket = ("enamel", (0.78, 0.30, 0.05))
+corkc = ("cloth", (0.70, 0.55, 0.30))
+
+
+def quad_strip(label, spec, rows, flip=False, shade=False):
+    """An open sheet through rows of points (all the same length)."""
+    n = len(rows[0])
+    verts = [p for r in rows for p in r]
+    faces = []
+    for i in range(len(rows) - 1):
+        for j in range(n - 1):
+            a = i * n + j
+            f = (a, a + 1, a + n + 1, a + n)
+            faces.append(f[::-1] if flip else f)
+    return mesh(label, spec, verts, faces, closed=False, shade=shade)
+
+
+def weatherboards(a, b, y0, top, holes=(), out=(0, 0, 1), board=0.175):
+    """Tarred lapped boards from a to b (x, z). `top(t)` gives the eaves along the run."""
+    ax, az = a
+    bx, bz = b
+    L = hypot(bx - ax, bz - az)
+    d = V((bx - ax) / L, 0, (bz - az) / L)
+    o = Vector(out)
+    y = y0
+    row = 0
+    high = max(top(i / 16) for i in range(17))
+    while y < high - 0.01:
+        cuts = [0.0]
+        u = 1.9 + (row % 3) * 0.55
+        while u < L - 0.6:
+            cuts.append(u)
+            u += 2.7
+        cuts.append(L)
+        for u0, u1 in zip(cuts, cuts[1:]):
+            spans = [(u0, u1)]
+            for h0, h1, y_lo, y_hi in holes:
+                if y + board > y_lo and y < y_hi:
+                    spans = [q for s0, s1 in spans for q in ((s0, min(s1, h0)), (max(s0, h1), s1)) if q[1] - q[0] > 0.03]
+            for s0, s1 in spans:
+                # under a sloping eave, keep only the part that is still wall
+                steps = 24
+                ok = [s0 + (s1 - s0) * i / steps for i in range(steps + 1) if top((s0 + (s1 - s0) * i / steps) / L) > y + 0.02]
+                if len(ok) < 2:
+                    continue
+                t0, t1 = ok[0], ok[-1]
+                p = V(ax, 0, az) + d * t0
+                q = V(ax, 0, az) + d * t1
+                h = min(board + 0.022, high - y)
+                lo0, lo1 = V(p.x, y, p.z) + o * 0.03, V(q.x, y, q.z) + o * 0.03
+                hi0 = V(p.x, min(y + h, top(t0 / L)), p.z) + o * 0.006
+                hi1 = V(q.x, min(y + h, top(t1 / L)), q.z) + o * 0.006
+                spec = (tar, tar, tarred)[rng.randrange(3)]
+                j = rng.uniform(-0.004, 0.004)
+                back = [v - o * 0.022 for v in (lo0, lo1, hi1, hi0)]
+                mesh("Weatherboard", spec, [lo0 + Y * j, lo1 + Y * j, hi1, hi0] + back,
+                     [(0, 1, 2, 3), (4, 7, 6, 5), (0, 4, 5, 1), (0, 3, 7, 4), (1, 5, 6, 2)])
+        y += board
+        row += 1
+
+
+def small_window(x, y, z, a, w=0.8, h=0.62):
+    with frame(x, y, z, a):
+        block("Pane", glass, (0, 0, 0), (w, h, 0.006))
+        for sx in (-1, 1):
+            block("Window jamb", greyp, (sx * (w / 2 + 0.02), 0, 0), (0.055, h + 0.11, 0.17), 0.006)
+        block("Window head", greyp, (0, h / 2 + 0.03, 0), (w + 0.12, 0.06, 0.18), 0.006)
+        block("Window sill", greyp, (0, -h / 2 - 0.035, 0.02), (w + 0.18, 0.06, 0.22), 0.008)
+        block("Mullion", greyp, (0, 0, 0), (0.028, h, 0.04))
+        block("Transom", greyp, (0, 0, 0), (w, 0.028, 0.04))
+
+
+def paint_tin(x, y, z, r=0.075, h=0.17, spec=galv, drip=None):
+    roundbar((x, y, z), (x, y + h, z), r, spec, n=10, label="Tin")
+    torus("Tin rim", iron, (x, y + h, z), Y, r - 0.004, 0.006, 8, 3)
+    if drip:
+        roundbar((x, y + h - 0.001, z), (x, y + h + 0.006, z), r * 0.86, drip, n=10, label="Lid")
+        for k in range(3):
+            a = rng.uniform(0, tau)
+            block("Drip", drip, (x + (r + 0.001) * cos(a), y + h - 0.04, z + (r + 0.001) * sin(a)), (0.016, rng.uniform(0.04, 0.09), 0.004),
+                  rot=Matrix.Rotation(-a + pi / 2, 3, "Y"))
+    sweep("Bail", iron, [(x - r, y + h * 0.82, z), (x - r * 0.7, y + h + 0.035, z + 0.03), (x, y + h + 0.05, z + 0.05), (x + r * 0.7, y + h + 0.035, z + 0.03), (x + r, y + h * 0.82, z)], 0.0035, 3)
+
+
+def netting(origin, across, down, nu, nv, belly=(0, 0, 0), floats=True, spec=netc):
+    """A hanging net: knotted lines both ways, sagging between a head rope and itself."""
+    o, a, d, b = Vector(origin), Vector(across), Vector(down), Vector(belly)
+
+    def at(u, v):
+        ripple = sin(u * 11 + v * 4) * 0.035 * v
+        return o + a * u + d * (v * (0.82 + 0.18 * sin(u * 7.0 + 1) ** 2)) + b * (sin(pi * v) * (0.6 + 0.4 * sin(u * 9))) + a.cross(d).normalized() * ripple
+
+    for i in range(nu + 1):
+        sweep("Net line", spec, [at(i / nu + 0.012 * sin(j * 2.1 + i), j / 7) for j in range(6)], 0.0042, 3, (False, False))
+    for j in range(1, nv + 1):
+        sweep("Net line", spec, [at(i / 10, j / nv + 0.01 * sin(i * 2.3 + j)) for i in range(8)], 0.0042, 3, (False, False))
+    rope([at(i / 10, 0) for i in range(11)], 0.014, ropec, 4, "Head rope")
+    if floats:
+        for i in range(7):
+            p = at((i + 0.5) / 7, 0)
+            u = a.normalized()
+            bk.lathe("Cork float", corkc, p - u * 0.06, p + u * 0.06, [(0, 0.012), (0.25, 0.036), (0.75, 0.036), (1, 0.012)], 8)
+
+
+def buoy_float(x, y, z, r=0.17, spec=orange, line=None):
+    bk.lathe("Float", spec, (x, y - r, z), (x, y + r, z),
+             [(0, 0.02), (0.12, r * 0.65), (0.34, r * 0.96), (0.58, r), (0.82, r * 0.72), (0.95, r * 0.28), (1, 0.035)], 10)
+    torus("Float eye", ropec, (x, y + r + 0.022, z), X, 0.025, 0.007, 8, 4)
+    if line is not None:
+        rope([(x, y + r + 0.04, z), (x, line, z)], 0.007, ropec, 3)
+
+
+def life_jacket(x, y, z, a=0.0):
+    with frame(x, y, z, a):
+        for sx in (-0.105, 0.105):
+            for k, (yy, h) in enumerate(((0.0, 0.19), (-0.2, 0.19))):
+                bk.rounded("Jacket pad", jacket, (sx, yy, 0.055), (0.17, h - 0.01, 0.085), 0.035, 2)
+            bk.rounded("Jacket collar", jacket, (sx * 0.95, 0.15, 0.04), (0.14, 0.13, 0.07), 0.03, 2,
+                       rot=Matrix.Rotation(-sx * 1.6, 3, "Z"))
+        bk.rounded("Jacket back", jacket, (0, -0.08, 0.01), (0.36, 0.42, 0.035), 0.014, 1)
+        for yy in (-0.05, -0.24):
+            block("Jacket strap", blacke, (0, yy, 0.102), (0.4, 0.035, 0.008))
+            block("Buckle", zincr, (0.02, yy, 0.11), (0.055, 0.045, 0.01), 0.004)
+        hbar((0, 0.27, -0.01), (0, 0.27, 0.11), 0.014, oldw, 8, "Peg")
+        rope([(-0.09, 0.18, 0.05), (0, 0.28, 0.08), (0.09, 0.18, 0.05)], 0.008, blacke, 4)
+
+
+def outboard(x, y, z, a=0.0):
+    with frame(x, y, z, a):
+        # trestle stand
+        for sx in (-0.24, 0.24):
+            plank((sx * 1.25, 0, -0.24), (sx, 0.82, 0.0), 0.07, 0.05, oldw, 0.008)
+            plank((sx * 1.25, 0, 0.24), (sx, 0.82, 0.0), 0.07, 0.05, oldw, 0.008)
+            plank((sx * 1.15, 0.3, -0.155), (sx * 1.15, 0.3, 0.155), 0.05, 0.035, darkw, 0.005)
+        block("Stand rail", oldw, (0, 0.82, 0), (0.62, 0.12, 0.06), 0.012)
+        for sx in (-0.07, 0.07):
+            block("Clamp", iron, (sx, 0.85, 0.075), (0.04, 0.15, 0.09), 0.008)
+            hbar((sx, 0.81, 0.11), (sx, 0.81, 0.17), 0.008, galv, 6)
+            hbar((sx - 0.035, 0.81, 0.17), (sx + 0.035, 0.81, 0.17), 0.007, galv, 5)
+        block("Swivel", blacke, (0, 0.85, 0.15), (0.11, 0.18, 0.11), 0.02)
+        bk.rounded("Cowling", ("enamel", (0.20, 0.30, 0.26)), (0, 1.14, 0.2), (0.27, 0.27, 0.42), 0.085, 3)
+        block("Cowl seam", zincr, (0, 1.015, 0.2), (0.278, 0.022, 0.428), 0.004)
+        block("Name flash", creamp, (0.137, 1.15, 0.2), (0.004, 0.05, 0.22))
+        block("Power head", blacke, (0, 0.96, 0.21), (0.16, 0.09, 0.24), 0.02)
+        roundbar((0, 0.32, 0.19), (0, 0.95, 0.19), 0.042, galv, 0.052, 10, "Drive leg")
+        block("Cavitation plate", zincr, (0, 0.35, 0.21), (0.17, 0.014, 0.26), 0.004)
+        bk.lathe("Gear case", galv, (0, 0.22, 0.33), (0, 0.22, 0.07), [(0, 0.012), (0.2, 0.055), (0.7, 0.062), (1, 0.035)], 10)
+        block("Skeg", galv, (0, 0.13, 0.2), (0.014, 0.13, 0.11), 0.004)
+        roundbar((0, 0.22, 0.33), (0, 0.22, 0.39), 0.03, rustd, n=8, label="Prop hub")
+        for i in range(3):
+            a0 = tau * i / 3
+            pts = []
+            for r, da in ((0.028, -0.3), (0.12, -0.5), (0.15, 0.0), (0.11, 0.45), (0.028, 0.3)):
+                pts.append((r * cos(a0 + da), 0.22 + r * sin(a0 + da), 0.36 + da * 0.055))
+            for flip in (False, True):
+                f = (0, 1, 2, 3, 4)
+                mesh("Blade", rustd, [(p[0], p[1], p[2] + (0.006 if flip else 0)) for p in pts], [f[::-1] if flip else f], closed=False)
+        sweep("Tiller", blacke, [(0, 1.02, 0.02), (0.05, 1.03, -0.22), (0.07, 1.05, -0.36)], 0.022, 8)
+        hbar((0.07, 1.05, -0.36), (0.085, 1.058, -0.47), 0.028, rubber, 8, "Twist grip")
+
+
+def dinghy():
+    """A clinker-built pulling boat, 3.7 m, built the way one is: keel, stem, transom, lapped
+    strakes, steamed ribs, gunwale, thwarts on risers. Local: bow toward -x, keel line at y=0."""
+    L = 3.7
+
+    def half_beam(u):
+        return float(np.interp(u, [0, 0.12, 0.25, 0.4, 0.55, 0.7, 0.82, 0.91, 0.97, 1.0],
+                               [0.50, 0.61, 0.70, 0.745, 0.72, 0.60, 0.43, 0.25, 0.10, 0.018]))
+
+    def keel(u):
+        return 0.10 * max(0, 0.22 - u) / 0.22 + (max(0, u - 0.72) / 0.28) ** 2.2 * 0.30
+
+    def sheer(u):
+        return 0.57 + 0.22 * max(0, u - 0.45) ** 2 / 0.3 + 0.07 * max(0, 0.45 - u) / 0.45
+
+    def hull(u, t, out=0.0):
+        """A point on the hull: u aft to fore, t keel to gunwale, port side (+z); mirror for starboard."""
+        def raw(tt):
+            z = half_beam(u) * (0.86 * max(0.0, sin(tt * pi / 2)) ** 0.82 + 0.14 * tt)
+            y = keel(u) + (sheer(u) - keel(u)) * (0.74 * (1 - cos(tt * pi / 2)) + 0.26 * tt ** 2.2)
+            return z, y
+
+        z, y = raw(t)
+        z0, y0 = raw(max(0, t - 0.02))
+        z1, y1 = raw(min(1, t + 0.02))
+        dz, dy = z1 - z0, y1 - y0
+        n = hypot(dz, dy) or 1
+        return V(L / 2 - u * L, y - dz / n * out, z + dy / n * out)
+
+    def mirror(p, s):
+        return V(p.x, p.y, p.z * s)
+
+    US = [0, 0.05, 0.11, 0.18, 0.25, 0.32, 0.40, 0.48, 0.56, 0.63, 0.70, 0.76, 0.82, 0.87, 0.91, 0.945, 0.975, 1.0]
+    N = 7
+    for s in (-1, 1):
+        for i in range(N):
+            t0, t1 = max(0.0, i / N - 0.03), (i + 1) / N
+            tm = (t0 + t1) / 2
+            paint_ = hull_red if i < 3 else hull_blue if i == N - 1 else hull_cream
+            outer = [[mirror(hull(u, t, o), s) for t, o in ((t0, 0.020), (tm, 0.013), (t1, 0.006))] for u in US]
+            inner = [[mirror(hull(u, t, o - 0.015), s) for t, o in ((t0, 0.020), (tm, 0.013), (t1, 0.006))] for u in US]
+            quad_strip("Strake", paint_, outer, flip=s < 0, shade=True)
+            quad_strip("Lining", varnish, inner, flip=s > 0, shade=True)
+            quad_strip("Lap edge", paint_, [[a[0], b[0]] for a, b in zip(outer, inner)], flip=s > 0)
+            if i == N - 1:
+                quad_strip("Top edge", paint_, [[a[2], b[2]] for a, b in zip(outer, inner)], flip=s < 0)
+            for u in US[1:-1:2]:
+                p = mirror(hull(u, t0 + 0.035, 0.022), s)
+                part("Rivet", ("steel", (0.55, 0.36, 0.24)), [tuple(p + V(dx, dy, 0)) for dx, dy in ((-0.007, 0), (0, -0.007), (0.007, 0), (0, 0.007))],
+                     [(0, 1, 2, 3) if s > 0 else (3, 2, 1, 0)])
+        sweep("Gunwale", varnish, [mirror(hull(u, 1.0, 0.0), s) + V(0, 0.012, 0) for u in US], 0.028, 6, squash=1.2)
+        sweep("Rubbing strake", darkw, [mirror(hull(u, 0.95, 0.032), s) for u in US], 0.019, 5)
+        sweep("Seat riser", varnish, [mirror(hull(u, 0.66, -0.026), s) for u in US[2:-3]], 0.017, 4)
+    for u in (0.08, 0.16, 0.24, 0.32, 0.41, 0.50, 0.59, 0.68, 0.76, 0.84, 0.91):
+        half = [hull(u, t, -0.028) for t in (0.04, 0.16, 0.30, 0.45, 0.6, 0.75, 0.88, 0.98)]
+        sweep("Rib", ("oak", (0.72, 0.68, 0.62)), [mirror(p, -1) for p in half[::-1]] + half, 0.014, 4)
+    # keel, hog, stem and sternpost
+    sweep("Keel", darkw, [(L / 2 - u * L, keel(u) - 0.035, 0) for u in US[:-1]], 0.032, 6, squash=0.7)
+    stem = [(L / 2 - 0.93 * L, keel(0.93) - 0.04, 0), (-L / 2 + 0.07, keel(0.975), 0), (-L / 2 - 0.005, keel(1) + 0.16, 0),
+            (-L / 2 - 0.02, sheer(1) + 0.03, 0), (-L / 2 - 0.015, sheer(1) + 0.09, 0)]
+    sweep("Stem", varnish, stem, 0.033, 6, squash=0.8)
+    # transom, shaped to the last section
+    ts = [i / 8 for i in range(9)]
+    outline = [hull(0, t, 0.004) for t in ts]
+    loop = [mirror(p, -1) for p in outline[:0:-1]] + outline
+    n = len(loop)
+    verts = [p + V(dx, 0, 0) for dx in (0.012, -0.028) for p in loop]
+    faces = [(i, (i + 1) % n, (i + 1) % n + n, i + n) for i in range(n)] + [tuple(range(n)), tuple(range(2 * n - 1, n - 1, -1))]
+    mesh("Transom", varnish, verts, faces)
+    with frame(L / 2 + 0.016, 0.42, 0, pi / 2):
+        sign("boat", 0, 0, 0, 0.6, 0.15)
+    torus("Sculling notch", iron, (L / 2, sheer(0) + 0.012, 0.0), X, 0.05, 0.012, 10, 4)
+    # thwarts with their knees
+    for u, w in ((0.17, 0.3), (0.45, 0.22), (0.70, 0.2)):
+        p = hull(u, 0.69, -0.03)
+        block("Thwart", varnish, (p.x, p.y + 0.01, 0), (w, 0.032, p.z * 2), 0.008)
+        for s in (-1, 1):
+            q = hull(u, 0.95, -0.03)
+            mesh("Knee", varnish, [(p.x + dx, y, z * s) for dx in (-0.022, 0.022) for y, z in ((p.y + 0.02, p.z - 0.21), (p.y + 0.02, p.z - 0.005), (q.y, q.z - 0.008), (q.y - 0.03, q.z - 0.05))],
+                 [(0, 1, 2, 3), (7, 6, 5, 4), (0, 4, 5, 1), (1, 5, 6, 2), (2, 6, 7, 3), (3, 7, 4, 0)])
+            bolt((p.x, p.y + 0.026, (p.z - 0.06) * s), (0, 1, 0), 0.008)
+    tip = hull(0.93, 1.0, -0.01)
+    mesh("Breasthook", varnish, [(x, sheer(0.93) + dy, z) for dy in (-0.02, 0.012) for x, z in ((tip.x + 0.16, -0.2), (tip.x + 0.16, 0.2), (-L / 2 + 0.02, 0))],
+         [(0, 2, 1), (3, 4, 5), (0, 1, 4, 3), (1, 2, 5, 4), (2, 0, 3, 5)])
+    hbar((-L / 2 + 0.15, sheer(0.97), 0), (-L / 2 + 0.15, sheer(0.97) + 0.07, 0), 0.016, iron, 8, "Painter post")
+    for s in (-1, 1):
+        for k in range(-2, 3):
+            z = k * 0.085
+            if s > 0:
+                block("Bottom board", varnish, (-0.02 + abs(k) * 0.01, 0.085 + abs(k) * 0.022, z), (2.1 - abs(k) * 0.16, 0.016, 0.072), 0.004)
+    for k in (-1, 0, 1):
+        block("Board cleat", darkw, (0.55 * k, 0.073, 0), (0.05, 0.018, 0.42))
+    # rowlocks on their blocks
+    for u in (0.36, 0.60):
+        for s in (-1, 1):
+            p = mirror(hull(u, 1.0, -0.005), s) + V(0, 0.04, 0)
+            block("Rowlock block", varnish, p, (0.16, 0.035, 0.055), 0.01)
+            sweep("Rowlock", ("steel", (0.55, 0.42, 0.25)), [p + V(dx, dy, 0) for dx, dy in ((-0.045, 0.11), (-0.047, 0.055), (-0.03, 0.035), (0, 0.028), (0.03, 0.035), (0.047, 0.055), (0.045, 0.11))], 0.008, 6)
+    # a pair of oars shipped across the thwarts
+    for s, shift in ((-1, 0.0), (1, 0.12)):
+        y = hull(0.45, 0.69).y + 0.05
+        a, b = V(1.35 - shift, y + 0.01, 0.2 * s), V(-0.85 - shift, y, 0.34 * s)
+        bk.lathe("Oar loom", deckw, a, b, [(0, 0.016), (0.02, 0.021), (0.14, 0.02), (0.16, 0.027), (0.6, 0.027), (1, 0.019)], 8)
+        d = (b - a).normalized()
+        w = d.cross(Y).normalized()
+        outline = [(0.0, 0.02), (0.14, 0.055), (0.42, 0.068), (0.52, 0.05)]
+        ring_ = [b + d * t + w * h for t, h in outline] + [b + d * t - w * h for t, h in outline[::-1]]
+        n = len(ring_)
+        mesh("Oar blade", deckw, [p + Y * dy for dy in (-0.008, 0.008) for p in ring_],
+             [(i, (i + 1) % n, (i + 1) % n + n, i + n) for i in range(n)] + [tuple(range(n)), tuple(range(2 * n - 1, n - 1, -1))])
+        roundbar(b + d * 0.5, b + d * 0.53, 0.02, redp, n=8, label="Blade tip")
+    bk.lathe("Bailer", galv, (0.95, 0.11, -0.12), (0.95, 0.24, -0.12), [(0, 0.075), (1, 0.095)], 10, caps=(True, False))
+    with frame(-1.3, hull(0.86, 0.3).y - 0.02, 0):
+        coil(0, 0, 0, 0.17, 3, 0.012)
+
+
+def cradle_and_dinghy(x, y):
+    """The boat on its launching cradle; y is the rail head."""
+    with frame(x, y, 0):
+        for cx in (-0.75, 0.75):
+            for z in (-0.55, 0.55):
+                torus("Cradle wheel", rustd, (cx, 0.075, z), Z, 0.055, 0.025, 12, 6)
+                roundbar((cx, 0.075, z - 0.035), (cx, 0.075, z + 0.035), 0.033, iron, n=8, label="Hub")
+            hbar((cx, 0.075, -0.6), (cx, 0.075, 0.6), 0.018, iron, 8, "Axle")
+            block("Cradle bearer", oldw, (cx, 0.155, 0), (0.15, 0.1, 1.34), 0.016)
+            # Cut to the curve of the hull above it.
+            k = 0.82 if cx < 0 else 1.0
+            outline = [(0.22, 0.2), (0.64, 0.2), (0.64, 0.505), (0.54, 0.48), (0.36, 0.375), (0.22, 0.335)]
+            for s in (-1, 1):
+                verts = [(cx + dx, yy, zz * k * s) for dx in (-0.055, 0.055) for zz, yy in outline]
+                faces = [(i, (i + 1) % 6, (i + 1) % 6 + 6, i + 6) for i in range(6)] + [tuple(range(6)), tuple(range(11, 5, -1))]
+                mesh("Chock", darkw, verts, faces, 0.01)
+            block("Keel chock", darkw, (cx, 0.24, 0), (0.13, 0.085, 0.14), 0.012)
+        for z in (-0.42, 0.42):
+            plank((-0.95, 0.2, z), (0.95, 0.2, z), 0.08, 0.07, oldw, 0.012)
+        with frame(0, 0.34, 0):
+            dinghy()
+
+
+def winch(x, y, z):
+    with frame(x, y, z):
+        block("Winch bed", darkw, (0, 0.07, 0), (0.75, 0.14, 0.8), 0.02)
+        for s in (-1, 1):
+            mesh("Winch cheek", rustd, [(xx, yy, s * 0.27 + dz) for dz in (-0.022, 0.022) for xx, yy in ((-0.3, 0.14), (0.3, 0.14), (0.12, 0.72), (-0.12, 0.72))],
+                 [(0, 1, 2, 3), (7, 6, 5, 4), (0, 4, 5, 1), (1, 5, 6, 2), (2, 6, 7, 3), (3, 7, 4, 0)], 0.008)
+            for bx in (-0.22, 0.22):
+                bolt((bx, 0.14, s * 0.33), (0, 1, 0), 0.018)
+        roundbar((0, 0.5, -0.25), (0, 0.5, 0.25), 0.11, rustd, n=14, label="Drum")
+        roundbar((0, 0.5, -0.19), (0, 0.5, 0.19), 0.135, rope_dark, n=14, label="Wound wire")
+        for zz in (-0.23, 0.23):
+            torus("Drum flange", rustd, (0, 0.5, zz), Z, 0.14, 0.028, 16, 4)
+        for r, zz, yy, xx in ((0.21, 0.335, 0.5, 0.0), (0.08, 0.335, 0.66, 0.23)):
+            torus("Gear rim", iron, (xx, yy, zz), Z, r, 0.022, 20, 4)
+            teeth = int(r * 90)
+            for i in range(teeth):
+                a = tau * i / teeth
+                block("Tooth", iron, (xx + (r + 0.028) * cos(a), yy + (r + 0.028) * sin(a), zz), (0.028, 0.018, 0.035), rot=Matrix.Rotation(a, 3, "Z"))
+            for i in range(3):
+                a = tau * i / 3
+                hbar((xx, yy, zz), (xx + r * cos(a), yy + r * sin(a), zz), 0.014, iron, 5, "Spoke")
+        hbar((0, 0.5, -0.32), (0, 0.5, 0.36), 0.026, iron, 8, "Shaft")
+        hbar((0.23, 0.66, 0.25), (0.23, 0.66, -0.37), 0.018, iron, 8, "Pinion shaft")
+        hbar((0.23, 0.66, -0.37), (0.23, 0.9, -0.4), 0.022, rust, 6, "Crank")
+        hbar((0.23, 0.9, -0.4), (0.23, 0.9, -0.57), 0.026, oldw, 8, "Grip")
+        block("Pawl", rust, (-0.21, 0.68, 0.335), (0.14, 0.03, 0.025), 0.004, rot=Matrix.Rotation(0.6, 3, "Z"))
+
+
+def boat_shed():
+    zc = 287.0
+    base = round(float(c.beach(-36.5, zc)), 3)
+    section("BoatShed", origin=(-36.5, base, zc))
+    F = SHED_FLOOR
+    E, R = F + 2.55, F + 3.75  # eaves and ridge
+    # -- footings and floor --
+    for a, b in (((-4, -3), (4, -3)), ((-4, 3), (4, 3)), ((4, -3), (4, 3)), ((-4, -3), (-4, -1.65)), ((-4, 1.65), (-4, 3))):
+        L = hypot(b[0] - a[0], b[1] - a[1])
+        n = max(1, round(L / 0.62))
+        for i in range(n):
+            t = (i + 0.5) / n
+            px, pz = a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t
+            along_x = abs(b[0] - a[0]) > abs(b[1] - a[1])
+            g = land_below(-36.5 + px, -8.0, zc + pz) - base - 0.12
+            h = F - 0.02 - g
+            rows = 2 if h > 0.42 else 1
+            for k in range(rows):
+                stone((px, g + h / rows * (k + 0.5), pz),
+                      ((L / n - 0.02) if along_x else 0.34, h / rows - 0.012, 0.34 if along_x else (L / n - 0.02)), DRY[rng.randrange(len(DRY))], 0.026)
+    block("Floor", grey("barnwood", 0.68), (0, F - 0.045, 0), (8.0, 0.09, 6.0), 0, 0.5)
+    solid((0, F - 0.15, 0), (8.0, 0.3, 6.0))
+    block("Sill beam", darkw, (-3.96, F - 0.05, 0), (0.12, 0.12, 3.3), 0.012)
+    # -- walls: lining, posts and rails inside, lapped boards outside --
+    door_h = 2.3
+
+    def gable_top(t):
+        z = -3 + 6 * t
+        return R - (R - E) * abs(z) / 3
+
+    for s in (-1, 1):
+        wz = 3.0 * s
+        # window opening centred on x = hx
+        hx = 1.0 if s > 0 else -2.2
+        for x0, x1, y0, y1 in ((-4, hx - 0.42, F, E), (hx + 0.42, 4, F, E), (hx - 0.42, hx + 0.42, F, F + 1.19), (hx - 0.42, hx + 0.42, F + 1.85, E)):
+            block("Lining", grey("barnwood", 0.6), ((x0 + x1) / 2, (y0 + y1) / 2, wz - s * 0.014), (x1 - x0, y1 - y0, 0.02), 0, 0.5)
+        weatherboards((-4.03, wz + s * 0.02), (4.03, wz + s * 0.02), F - 0.06, lambda t: E, [(hx - 0.45 + 4.03, hx + 0.45 + 4.03, F + 1.17, F + 1.87)], (0, 0, s))
+        small_window(hx, F + 1.52, wz + s * 0.01, 0 if s > 0 else pi, 0.8, 0.62)
+        for x in (-3.93, -2.62, -1.31, 0.02, 1.62, 2.8, 3.93):
+            if abs(x - hx) > 0.48:
+                block("Stud", oldw, (x, (F + E) / 2, wz - s * 0.08), (0.09, E - F, 0.1), 0.01)
+        for y in (F + 1.06, E - 0.07):
+            block("Wall rail", oldw, (0, y, wz - s * 0.075), (7.9, 0.09, 0.085), 0.01)
+        solid((0, (F + E) / 2, wz), (8.1, E - F + 0.1, 0.18))
+    # east gable
+    for z0, z1 in ((-3, -1.5), (-1.5, 0), (0, 1.5), (1.5, 3)):
+        h0, h1 = R - (R - E) * abs(z0) / 3, R - (R - E) * abs(z1) / 3
+        mesh("Lining", grey("barnwood", 0.6), [(3.986, F, z0), (3.986, F, z1), (3.986, h1, z1), (3.986, h0, z0)], [(0, 1, 2, 3)], closed=False)
+    weatherboards((4.02, -3.04), (4.02, 3.04), F - 0.06, gable_top, (), (1, 0, 0))
+    solid((4.0, (F + E) / 2, 0), (0.18, E - F + 0.1, 6.1))
+    for z in (-2.93, -1.0, 1.0, 2.93):
+        block("Stud", oldw, (3.91, (F + E) / 2, z), (0.1, E - F, 0.09), 0.01)
+    block("Wall rail", oldw, (3.915, F + 1.06, 0), (0.085, 0.09, 5.9), 0.01)
+    # west front: side bays, lintel, gable
+    for s in (-1, 1):
+        for z0, z1 in ((1.65, 3.0),):
+            a, b = sorted((s * z0, s * z1))
+            block("Lining", grey("barnwood", 0.6), (-3.986, (F + E) / 2, (a + b) / 2), (0.02, E - F, b - a), 0, 0.5)
+            weatherboards((-4.02, a), (-4.02, b), F - 0.06, lambda t: E, (), (-1, 0, 0))
+            solid((-4.0, (F + E) / 2, (a + b) / 2), (0.18, E - F + 0.1, b - a))
+        block("Door post", darkw, (-4.0, F + door_h / 2, s * 1.66), (0.17, door_h + 0.05, 0.14), 0.014)
+    block("Door lintel", darkw, (-4.0, F + door_h + 0.1, 0), (0.19, 0.2, 3.55), 0.016)
+    solid((-4.0, F + door_h + 0.3, 0), (0.2, 0.55, 3.4))
+    for z0, z1 in ((-3, -1.5), (-1.5, 0), (0, 1.5), (1.5, 3)):
+        h0, h1 = R - (R - E) * abs(z0) / 3, R - (R - E) * abs(z1) / 3
+        low = F + door_h + 0.2
+        mesh("Lining", grey("barnwood", 0.6), [(-3.986, low, z0), (-3.986, low, z1), (-3.986, h1, z1), (-3.986, h0, z0)], [(3, 2, 1, 0)], closed=False)
+    weatherboards((-4.02, -3.04), (-4.02, 3.04), F + door_h + 0.2, gable_top, (), (-1, 0, 0))
+    for x, s in ((-4.07, -1), (4.07, 1)):
+        for zz in (-1, 1):
+            plank((x, E - 0.02 + 0.07, zz * 3.22), (x, R + 0.1, 0), 0.035, 0.19, darkw, 0.01, up=(0, 1, 0), label="Barge board")
+    for x in (-4.04, 4.04):
+        for z in (-3.04, 3.04):
+            block("Corner board", darkw, (x, (F + E) / 2 - 0.03, z), (0.12, E - F + 0.06, 0.12), 0.012)
+    # -- the big doors, standing open --
+    for s in (-1, 1):
+        with frame(-4.1, F - 0.02, s * 1.6, s * (-pi + (0.12 if s > 0 else 0.3))):
+            # local +x runs out from the hinge along the open leaf
+            for i in range(9):
+                x = 0.09 + i * 0.176
+                block("Door board", (tar, tarred, tar)[i % 3], (x, 1.17, 0), (0.17, 2.27 - rng.uniform(0, 0.03), 0.032), 0.005)
+            for face in (-0.03,):
+                for y in (0.3, 1.2, 2.08):
+                    block("Ledge", darkw, (0.8, y, face * s * -1), (1.52, 0.13, 0.03), 0.007)
+                plank((0.12, 0.4, 0.03 * s), (1.48, 1.12, 0.03 * s), 0.1, 0.03, darkw, 0.006, up=(0, 0, 1))
+                plank((0.12, 1.32, 0.03 * s), (1.48, 1.98, 0.03 * s), 0.1, 0.03, darkw, 0.006, up=(0, 0, 1))
+            for y in (0.3, 2.08):
+                block("Strap hinge", rust, (0.45, y, -0.022 * s), (0.86, 0.055, 0.01), 0.003)
+                roundbar((0.0, y - 0.07, 0), (0.0, y + 0.07, 0), 0.02, rustd, n=8, label="Hinge knuckle")
+                for x in (0.1, 0.34, 0.6, 0.83):
+                    bolt((x, y, -0.026 * s), (0, 0, -s), 0.011)
+            torus("Door ring", rust, (1.45, 1.1, -0.032 * s), Z, 0.06, 0.01, 12, 4)
+            solid((0.8, 1.17, 0), (1.6, 2.3, 0.07))
+    # -- roof: trusses, purlins, corrugated sheet --
+    for x in (-3.9, -1.3, 1.3, 3.9):
+        block("Tie beam", darkw, (x, E + 0.02, 0), (0.11, 0.14, 6.05), 0.012)
+        for s in (-1, 1):
+            plank((x, E + 0.06, s * 3.02), (x, R - 0.09, 0), 0.09, 0.12, darkw, 0.01, label="Rafter")
+        block("King post", darkw, (x, (E + R) / 2, 0), (0.09, R - E - 0.1, 0.09), 0.01)
+    for s in (-1, 1):
+        for t in (0.04, 0.5, 0.94):
+            z = s * 3.1 * (1 - t)
+            block("Purlin", oldw, (0, E + (R - E) * t - 0.0 + 0.03, z), (8.2, 0.07, 0.1), 0, 0)
+    block("Ridge board", darkw, (0, R - 0.02, 0), (8.2, 0.16, 0.05), 0.008)
+    wave = 0.21
+    cols = int(8.4 / wave) * 4
+    for s in (-1, 1):
+        for under in (False, True):
+            rows = []
+            for k, t in enumerate((0.0, 0.5, 1.0)):
+                z = s * 3.3 * (1 - t)
+                y = E - 0.04 + (R - E + 0.21) * t - 0.0
+                y = E + 0.1 + (R - E) * (1.0 - abs(z) / 3.0)
+                row = []
+                for i in range(cols + 1):
+                    ripple = 0.02 * sin(2 * pi * i / 4)
+                    droop = 0.05 * max(0, sin(i * 0.09)) if k == 0 and i % 37 < 7 else 0
+                    row.append(V(-4.2 + 8.4 * i / cols, y + ripple - droop - (0.006 if under else 0), z))
+                rows.append(row)
+            quad_strip("Corrugated sheet", zincr, rows, flip=(s < 0) != under, shade=True)
+    hbar((-4.22, R + 0.135, 0), (4.22, R + 0.135, 0), 0.07, rustd, 8, "Ridge cap")
+    for s in (-1, 1):
+        for x in (-4.1, 0.0, 4.1):
+            pass
+        sweep("Gutter", rustd, [(-4.25, E + 0.01, s * 3.3), (4.25, E - 0.03, s * 3.3)], 0.048, 6)
+    # -- lamp --
+    lantern(-1.3, F + 1.98, 0.0 + 0.9, 7.0, 8.0, hang=E - F - 1.98 - 0.02)
+    # -- slipway: iron rails on sleepers out of the door and down the shingle --
+    rail_top = F + 0.075
+
+    def rail_y(wx):
+        if wx >= -40.55:
+            return rail_top
+        g = land_below(wx, -8.0, zc) - base + 0.12
+        if wx >= -42.9:
+            t = (-40.55 - wx) / 2.35
+            return rail_top * (1 - t) + g * t
+        return g
+
+    xs = [-34.3, -36.5, -38.5, -40.55] + [-42.9 - 1.5 * i for i in range(11)]
+    for z in (-0.55, 0.55):
+        for a, b in zip(xs, xs[1:]):
+            p, q = V(a + 36.5, rail_y(a) - 0.02, z), V(b + 36.5, rail_y(b) - 0.02, z)
+            plank(p, q, 0.05, 0.035, rustd if a > -50 else weedw, 0, label="Rail head")
+            plank(p - Y * 0.032, q - Y * 0.032, 0.022, 0.04, rustd, 0, label="Rail web")
+            plank(p - Y * 0.06, q - Y * 0.06, 0.085, 0.018, rustd, 0, label="Rail foot")
+        hbar((xs[0] + 36.5 + 0.02, rail_top, z - 0.06), (xs[0] + 36.5 + 0.02, rail_top, z + 0.06), 0.045, rustd, 8, "Rail stop")
+    wx = -43.4
+    i = 0
+    while wx > -57.6:
+        y = rail_y(wx) - 0.13
+        block("Sleeper", wetw if wx > -51 else weedw, (wx + 36.5, y, 0), (0.19, 0.11, 1.7), 0.014,
+              rot=Matrix.Rotation(rng.uniform(-0.04, 0.04), 3, "Y"))
+        if i % 2 == 0:
+            roundbar((wx + 36.5 - 0.4, y + 0.085, -0.32), (wx + 36.5 - 0.4, y + 0.085, 0.32), 0.055, rust, n=10, label="Roller")
+            for z in (-0.36, 0.36):
+                block("Roller bracket", rustd, (wx + 36.1, y + 0.07, z), (0.11, 0.09, 0.04), 0.008)
+        wx -= 0.82
+        i += 1
+    # apron planking up to the doors
+    g = land_below(-42.75, -8.0, zc) - base - 0.01
+    top, bot = V(-4.05, F - 0.005, 0), V(-6.25, g, 0)
+    d = bot - top
+    ang = atan2(-d.y, -d.x)
+    for k in range(11):
+        p = top + d * ((k + 0.5) / 11)
+        for z0, z1 in ((-1.68, -0.63), (-0.47, 0.47), (0.63, 1.68)):
+            block("Apron board", (oldw, deck2)[(k + int(z0 > -1)) % 2], (p.x, p.y - 0.03, (z0 + z1) / 2), (0.198, 0.05, z1 - z0), 0,
+                  rot=Matrix.Rotation(ang, 3, "Z"))
+    ramp(top, bot, 3.4)
+    # -- winch and the wire down to the cradle --
+    winch(2.85, F, 0)
+    cradle_and_dinghy(-0.55, rail_top)
+    rope([(2.83, F + 0.62, 0.0), (2.2, F + 0.45, 0.0), (1.55, rail_top + 0.54, 0.0)], 0.011, iron, 4, "Wire")
+    solid((-0.55, F + 0.62, 0), (3.85, 1.25, 1.5))
+    solid((2.85, F + 0.4, 0), (0.75, 0.8, 0.85))
+    # -- workbench, north wall --
+    for k in range(3):
+        block("Bench top", (oldw, deck2, oldw)[k], (0.7, F + 0.9, -2.82 + k * 0.205), (2.9, 0.065, 0.198), 0.01)
+    for x in (-0.65, 0.7, 2.05):
+        for z in (-2.86, -2.36):
+            block("Bench leg", darkw, (x, F + 0.435, z), (0.09, 0.87, 0.09), 0.01)
+    block("Bench shelf", darkw, (0.7, F + 0.25, -2.61), (2.82, 0.04, 0.52), 0.007)
+    solid((0.7, F + 0.47, -2.62), (2.9, 0.94, 0.62))
+    top_y = F + 0.933
+    # vice
+    for dz in (0.0, 0.075):
+        block("Vice jaw", iron, (1.8, top_y + 0.1, -2.34 + dz), (0.19, 0.1, 0.045), 0.012)
+        block("Vice body", rustd, (1.8, top_y + 0.03, -2.34 + dz), (0.09, 0.07, 0.05), 0.01)
+    hbar((1.8, top_y + 0.05, -2.35), (1.8, top_y + 0.05, -2.17), 0.017, iron, 8, "Vice screw")
+    hbar((1.69, top_y + 0.05, -2.18), (1.91, top_y + 0.05, -2.18), 0.009, galv, 6, "Vice bar")
+    for x, spec, drip in ((-0.55, galv, redp), (-0.36, creamp, hull_blue), (-0.47, rustd, None)):
+        paint_tin(x, top_y, -2.68 if x != -0.47 else -2.45, 0.08, 0.18, spec, drip)
+    for x, spec, drip in ((-0.4, galv, creamp), (0.0, rustd, None), (0.25, galv, hull_red), (1.4, galv, None), (1.7, rustd, blacke)):
+        paint_tin(x, F + 0.27, -2.65, 0.11, 0.24, spec, drip)
+    # tools on the bench and the wall above it
+    plank((0.1, top_y + 0.015, -2.55), (0.55, top_y + 0.015, -2.42), 0.035, 0.028, deckw, 0.008, label="Mallet haft")
+    block("Mallet head", deck2, (0.57, top_y + 0.05, -2.41), (0.11, 0.1, 0.17), 0.018, rot=Matrix.Rotation(-0.3, 3, "Y"))
+    block("Saw blade", zincr, (0.6, F + 1.55, -2.9), (0.55, 0.14, 0.006), 0.002, rot=Matrix.Rotation(-0.08, 3, "Z"))
+    torus("Saw handle", deck2, (0.29, F + 1.57, -2.89), Z, 0.065, 0.022, 10, 5)
+    for k, x in enumerate((1.05, 1.2, 1.35, 1.5)):
+        hbar((x, F + 1.35, -2.89), (x, F + 1.35 + 0.2 + k * 0.03, -2.89), 0.008, galv, 5, "Spanner")
+        torus("Spanner jaw", galv, (x, F + 1.58 + k * 0.03, -2.89), Z, 0.022, 0.008, 8, 3)
+    block("Tool rail", darkw, (0.85, F + 1.62, -2.92), (1.6, 0.06, 0.03), 0.006)
+    block("Tool box", hull_blue, (1.15, top_y + 0.09, -2.72), (0.46, 0.17, 0.2), 0.02)
+    hbar((0.98, top_y + 0.22, -2.72), (1.32, top_y + 0.22, -2.72), 0.011, iron, 6, "Box handle")
+    # -- outboard on its stand, north-east corner --
+    outboard(3.1, F, -2.2, -0.5)
+    solid((3.1, F + 0.6, -2.2), (0.7, 1.2, 0.55))
+    # -- shelves on the south wall --
+    for y in (F + 0.45, F + 1.05, F + 1.68):
+        block("Shelf", oldw, (2.75, y, 2.74), (1.9, 0.035, 0.34), 0.006)
+    for x in (1.84, 2.75, 3.66):
+        block("Shelf upright", darkw, (x, F + 0.9, 2.62), (0.05, 1.8, 0.07), 0.007)
+    for x, y, spec, drip in ((2.0, 0.47, rustd, None), (2.22, 0.47, galv, hull_cream), (3.4, 0.47, galv, None), (2.05, 1.07, creamp, redp), (2.9, 1.07, rustd, None),
+                             (3.1, 1.07, galv, orange), (2.5, 1.7, rustd, None)):
+        paint_tin(x, F + y, 2.74, 0.07, 0.16, spec, drip)
+    with frame(2.72, F + 0.47, 2.74):
+        coil(0, 0, 0, 0.17, 2, 0.012)
+    for x in (2.45, 3.45):
+        buoy_float(x, F + 1.2, 2.72, 0.12, orange if x < 3 else creamp)
+    for x in (3.0, 3.45):
+        bk.rounded("Fuel can", redp, (x, F + 1.86, 2.74), (0.3, 0.33, 0.15), 0.04, 2)
+        hbar((x - 0.07, F + 2.05, 2.74), (x + 0.07, F + 2.05, 2.74), 0.016, redp, 6, "Can handle")
+    solid((2.75, F + 0.9, 2.74), (1.95, 1.8, 0.38))
+    # -- life jackets and floats by the door --
+    for x in (-3.4, -2.85):
+        life_jacket(x, F + 1.55, 2.82, pi)
+    block("Peg rail", oldw, (-3.1, F + 1.82, 2.9), (1.2, 0.08, 0.04), 0.008)
+    for x, y, r, spec in ((-0.8, 2.0, 0.17, orange), (-0.45, 1.82, 0.14, creamp), (-0.12, 2.05, 0.16, redp)):
+        buoy_float(x, F + y, 2.72, r, spec, F + 2.5)
+    # -- net hung on the south wall, and another drying outside on the north side --
+    netting((-2.45, F + 1.95, 2.82), (2.0, -0.04, 0), (0, -1.55, -0.08), 14, 11, (0, 0, -0.14))
+    hbar((-2.55, F + 1.96, 2.84), (-0.35, F + 1.9, 2.84), 0.022, oldw, 6, "Net pole")
+    g0 = land_below(-39.0, -8.0, zc - 3.9) - base
+    g1 = land_below(-35.0, -8.0, zc - 3.9) - base
+    for x, gy in ((-2.6, g0), (1.6, g1)):
+        plank((x, gy - 0.2, -3.9), (x, F + 1.75, -3.9), 0.09, 0.09, oldw, 0.012, up=(0, 0, 1), label="Drying post")
+        solid((x, F + 0.6, -3.9), (0.12, 2.3, 0.12))
+    hbar((-2.75, F + 1.7, -3.9), (1.75, F + 1.7, -3.9), 0.032, oldw, 8, "Drying pole")
+    netting((-2.45, F + 1.7, -3.93), (3.7, 0, 0), (0, -1.5, -0.25), 20, 9, (0, 0, -0.2))
+    # -- odds and ends on the floor --
+    lobster_pot(-3.0, F, -2.45, 0.3)
+    lobster_pot(-2.2, F, -2.55, -0.1)
+    fishbox(-1.4, F, -2.6, 0.08, greyp)
+    solid((-2.3, F + 0.2, -2.52), (2.4, 0.42, 0.65))
+    for x, z in ((3.55, 1.5), (3.6, 1.9)):
+        paint_tin(x, F, z, 0.13, 0.3, rustd, None)
+
+
+
+# ================================================================ 6. fittings in the sea cave
+@contextmanager
+def tilted(pos, yaw=0.0, roll=0.0, pitch=0.0):
+    """Like frame(), but leaning. Never put collision markers inside."""
+    last = bk.basis
+    bk.basis = bk.basis @ Matrix.Translation(pos) @ Matrix.Rotation(yaw, 4, "Y") @ Matrix.Rotation(roll, 4, "X") @ Matrix.Rotation(pitch, 4, "Z")
+    yield
+    bk.basis = last
+
+
+def ledge_rail():
+    """Stanchions and chain on the water side of the walk under the cliff."""
+    path = [V(x, 0, z) for x, z in c.LEDGE]
+    def walk_at(q):
+        _, run_ = c.along(c.LEDGE, q.x, q.z)
+        return c.WALK - 0.42 * (1 - float(c.step(0, 4.5, run_)))
+
+    dense = []
+    for i, (a, b) in enumerate(zip(path, path[1:])):
+        d = (b - a).normalized()
+        nrm = V(-d.z, 0, d.x)
+        n = max(1, round((b - a).length / 0.4))
+        for k in range(n):
+            t = k / n
+            dense.append((a.lerp(b, t), nrm))
+    d = (path[-1] - path[-2]).normalized()
+    dense.append((path[-1], V(-d.z, 0, d.x)))
+    # soften the corners of the offset line
+    norms = [sum((dense[max(0, min(len(dense) - 1, i + k))][1] for k in range(-3, 4)), Vector()).normalized() for i in range(len(dense))]
+    line = []
+    for (p, _), n in zip(dense, norms):
+        chosen = None
+        for off in (1.0, 0.88, 0.76, 0.64, 0.52):
+            q = p + n * off
+            w = walk_at(q)
+            y = land_below(q.x, -10.0, q.z)
+            if w - 0.35 < y < w + 0.25:
+                chosen = V(q.x, w, q.z)
+                break
+        if chosen is None:
+            q = p + n * 0.9
+            chosen = V(q.x, walk_at(q), q.z)
+        line.append(chosen)
+    posts, run = [line[1]], 0.0
+    for a, b in zip(line[1:], line[2:]):
+        run += (b - a).length
+        if run >= 2.5:
+            posts.append(b)
+            run = 0.0
+    if (posts[-1] - line[-1]).length > 0.8:
+        posts.append(line[-1])
+    for i, p in enumerate(posts):
+        base = p
+        roundbar(base - Y * 0.2, p + Y * 0.98, 0.022, rustd, 0.019, 6, "Stanchion")
+        bk.lathe("Ball", rustd, tuple(p + Y * 0.97), tuple(p + Y * 1.04), [(0, 0.018), (0.4, 0.034), (1, 0.003)], 6)
+        block("Lead plug", iron, (p.x, base.y + 0.012, p.z), (0.085, 0.03, 0.085), 0.006)
+    for i, (a, b) in enumerate(zip(posts, posts[1:])):
+        u, v = a + Y * 0.94, b + Y * 0.94
+        if i == 9:
+            # one span has parted and hangs
+            chain([u, u.lerp(v, 0.16) - Y * 0.55, u.lerp(v, 0.3) - Y * 0.93, u.lerp(v, 0.55) - Y * 0.93], railr, 0.27, 0.07, 0.012)
+        else:
+            chain(sag(u, v, 0.09, 5), railr, 0.31, 0.075, 0.012)
+        wallbox((a.x, a.z), (b.x, b.z), min(a.y, b.y) - 0.1, max(a.y, b.y) + 1.05, 0.08)
+
+
+def iron_door(x, z):
+    """A riveted door in a dressed stone frame, set into the rock and facing +x."""
+    y0 = -11.22
+    half, head = 0.5, 2.1
+    for side in (-1, 1):
+        y = y0
+        for i, h in enumerate((0.44, 0.38, 0.42, 0.37, 0.4)):
+            deep = 0.95 if i % 2 else 0.8
+            w = 0.36 if i % 2 else 0.3
+            stone((x + 0.08 - deep / 2, y + h / 2, z + side * (half + w / 2)), (deep, h - 0.012, w), (stone2, stone1)[i % 2], 0.016, 0.018)
+            y += h
+        block("Jamb bead", stone2, (x + 0.09, y0 + 1.0, z + side * (half + 0.035)), (0.04, 2.0, 0.07), 0.014)
+    # flat arch of seven wedge stones
+    for i in range(7):
+        u = (i - 3) * 0.2
+        lo0, lo1 = u - 0.097, u + 0.097
+        hi0, hi1 = lo0 * 1.22, lo1 * 1.22
+        rise = 0.45 if i == 3 else 0.38
+        pts = [(x + dx, y0 + head + dy, z + dz) for dx in (-0.75, 0.1 + 0.02 * (i == 3)) for dy, dz in ((0, lo0), (0, lo1), (rise, hi1), (rise, hi0))]
+        mesh("Voussoir", (stone1, stone3)[i % 2], pts, bk.sides, 0.016)
+    block("Lintel course", stone2, (x - 0.36, y0 + head + 0.55, z), (0.82, 0.18, 1.72), 0.03)
+    block("Threshold", stone2, (x - 0.02, y0 + 0.01, z), (0.55, 0.07, 1.04), 0.015)
+    # the door itself
+    xd = x - 0.09
+    block("Door leaf", ("steel", (0.27, 0.22, 0.20)), (xd, y0 + 1.07, z), (0.06, 2.07, 0.99), 0.008)
+    for y in (0.14, 0.74, 1.42, 2.0):
+        block("Band", rustd, (xd + 0.037, y0 + y, z), (0.016, 0.11, 0.97), 0.004)
+        for k in range(8):
+            bolt((xd + 0.045, y0 + y, z - 0.42 + k * 0.12), (1, 0, 0), 0.016)
+    for dz in (-0.47, 0.0, 0.47):
+        block("Stile", rustd, (xd + 0.034, y0 + 1.07, z + dz), (0.01, 2.0, 0.05), 0.003)
+    for y in (0.34, 1.78):
+        block("Strap hinge", iron, (xd + 0.052, y0 + y, z - 0.15), (0.018, 0.075, 0.68), 0.004)
+        roundbar((xd + 0.06, y0 + y - 0.09, z - 0.5), (xd + 0.06, y0 + y + 0.09, z - 0.5), 0.032, rustd, n=10, label="Knuckle")
+    block("Lock case", iron, (xd + 0.055, y0 + 1.07, z + 0.34), (0.04, 0.2, 0.15), 0.01)
+    block("Keyhole", dark, (xd + 0.076, y0 + 1.045, z + 0.34), (0.004, 0.05, 0.018))
+    torus("Pull ring", rust, (xd + 0.072, y0 + 1.22, z + 0.29), X, 0.075, 0.013, 16, 6)
+    hbar((xd + 0.04, y0 + 1.3, z + 0.29), (xd + 0.085, y0 + 1.3, z + 0.29), 0.018, iron, 8)
+    block("Peephole frame", iron, (xd + 0.045, y0 + 1.66, z), (0.02, 0.2, 0.26), 0.006)
+    block("Peephole", dark, (xd + 0.056, y0 + 1.66, z), (0.004, 0.14, 0.2))
+    for k in range(3):
+        hbar((xd + 0.066, y0 + 1.59, z - 0.06 + k * 0.06), (xd + 0.066, y0 + 1.73, z - 0.06 + k * 0.06), 0.008, rustd, 6, "Grille bar")
+    # rough rock packed round the frame so it grows out of the wall
+    for dz, dy, r in ((-1.15, 0.3, 0.5), (-1.1, 1.2, 0.42), (-0.95, 2.15, 0.46), (-0.35, 2.85, 0.45), (0.45, 2.85, 0.5),
+                      (1.0, 2.2, 0.44), (1.15, 1.25, 0.42), (1.2, 0.35, 0.5)):
+        lump((x - 0.55, y0 + dy, z + dz), r, rock, (1.0, 1.05, 0.95), 9, 6, 0.22, "Frame rock", 0.65)
+    solid((x - 0.45, y0 + 1.35, z), (0.95, 2.7, 1.75))
+
+
+def sunk_boat(pos, yaw, roll, pitch):
+    """A small skiff down by the stern, gunwales just awash."""
+    L = 2.5
+    US = [0, 0.12, 0.27, 0.45, 0.62, 0.76, 0.88, 0.96, 1.0]
+
+    def hull(u, t, s, out=0.0):
+        hb = float(np.interp(u, [0, 0.25, 0.5, 0.75, 0.9, 1.0], [0.42, 0.57, 0.58, 0.42, 0.2, 0.02])) + out
+        k = 0.28 * max(0, u - 0.7) ** 2 / 0.09
+        top = 0.46 + 0.2 * max(0, u - 0.55) ** 2
+        return V(u * L - L / 2, k + (top - k) * (1 - cos(t * pi / 2)) ** 1.0, s * hb * (0.85 * sin(t * pi / 2) ** 0.8 + 0.15 * t))
+
+    with tilted(pos, yaw, roll, pitch):
+        for s in (-1, 1):
+            for i in range(4):
+                spec = greyp if i == 3 else (tarred, darkw)[i % 2]
+                rows = [[hull(u, t, s, 0.016 if t < (i + 1) / 4 - 0.01 else 0.004) for t in (max(0, i / 4 - 0.03), (i + 0.5) / 4, (i + 1) / 4)] for u in US]
+                quad_strip("Skiff strake", spec, rows, flip=s < 0, shade=True)
+                quad_strip("Skiff lining", darkw, [[p - V(0, 0, 0.014 * s) for p in r] for r in rows], flip=s > 0, shade=True)
+            sweep("Skiff gunwale", oldw, [hull(u, 1.0, s) for u in US], 0.028, 6)
+        ts = [i / 4 for i in range(5)]
+        loop = [hull(0, t, -1) for t in ts[:0:-1]] + [hull(0, t, 1) for t in ts]
+        mesh("Skiff transom", oldw, loop, [tuple(range(len(loop)))], closed=False)
+        mesh("Skiff transom", oldw, [p + V(0.02, 0, 0) for p in loop], [tuple(range(len(loop) - 1, -1, -1))], closed=False)
+        for u in (0.22, 0.52, 0.76):
+            p = hull(u, 0.72, 1, -0.02)
+            block("Skiff thwart", deck2, (p.x, p.y, 0), (0.18, 0.028, p.z * 2), 0.007)
+        for u in (0.15, 0.35, 0.55, 0.75):
+            sweep("Skiff rib", darkw, [hull(u, t, -1, -0.02) for t in (0.95, 0.6, 0.25)] + [hull(u, t, 1, -0.02) for t in (0, 0.25, 0.6, 0.95)], 0.012, 4)
+        sweep("Skiff stem", oldw, [hull(0.93, 0, 1), hull(1.0, 0, 1) + V(0.03, 0.12, 0), hull(1.0, 1, 1) * 1 + V(0.02, 0.07, 0)], 0.028, 6)
+
+
+def shelter(x, y, z):
+    """Where somebody waited: a blanket, candle ends, a mug and a satchel."""
+    n, m = 10, 8
+    rows = []
+    for i in range(n + 1):
+        u = i / n
+        row = []
+        for j in range(m + 1):
+            v = j / m
+            fold = 0.07 * max(0, sin(u * 9 + v * 4)) * max(0, sin(v * 7 + 1)) + 0.11 * np.exp(-((u - 0.12) ** 2) * 60) * (0.6 + 0.4 * sin(v * 9))
+            edge = 0 if i in (0, n) or j in (0, m) else 1
+            row.append(V(x - 0.55 + u * 1.15 + 0.06 * sin(v * 5), y + 0.012 + fold * edge, z - 0.42 + v * 0.82 + 0.05 * sin(u * 6)))
+        rows.append(row)
+    quad_strip("Blanket", wool, rows, flip=False, shade=True)
+    for dx, dz, h in ((0.72, -0.25, 0.14), (0.8, -0.13, 0.06), (0.68, -0.08, 0.1), (0.86, -0.3, 0.035)):
+        bk.lathe("Candle", wax, (x + dx, y, z + dz), (x + dx, y + h, z + dz), [(0, 0.028), (0.85, 0.022), (1, 0.019)], 8)
+        roundbar((x + dx, y + h, z + dz), (x + dx + 0.006, y + h + 0.022, z + dz), 0.0025, blacke, n=4, label="Wick")
+        bk.lathe("Wax pool", wax, (x + dx, y, z + dz), (x + dx, y + 0.008, z + dz), [(0, 0.06), (1, 0.035)], 9)
+    bk.lathe("Mug", creamp, (x + 0.66, y, z + 0.18), (x + 0.66, y + 0.095, z + 0.18), [(0, 0.04), (0.05, 0.045), (1, 0.047)], 12, caps=(True, False))
+    torus("Mug handle", creamp, (x + 0.715, y + 0.05, z + 0.18), Z, 0.026, 0.007, 10, 4)
+    bk.rounded("Satchel", ("hide", (0.9, 0.85, 0.8)), (x + 0.45, y + 0.11, z + 0.42), (0.36, 0.22, 0.14), 0.04, 2)
+    block("Satchel flap", ("hide", (0.7, 0.65, 0.62)), (x + 0.45, y + 0.185, z + 0.345), (0.36, 0.09, 0.02), 0.006)
+    for dx in (-0.09, 0.09):
+        block("Buckle", zincr, (x + 0.45 + dx, y + 0.15, z + 0.33), (0.03, 0.04, 0.012), 0.003)
+    paint_tin(x + 0.95, y, z + 0.05, 0.05, 0.11, rustd)
+
+
+def cave_fittings():
+    section("CaveFittings", origin=(9, -11.25, 307.5))
+    with frame(-9, 11.25, -307.5):
+        top = -11.215
+        x0, x1, z0, z1 = 7.45, 10.95, 305.55, 308.05
+        for i in range(6):
+            a = x0 + (x1 - x0) * i / 6
+            b = x0 + (x1 - x0) * (i + 1) / 6
+            cut = [z0, z0 + 0.62 + 0.14 * (i % 2), z0 + 1.45 + 0.2 * ((i + 1) % 3) / 2, z1]
+            for p, q in zip(cut, cut[1:]):
+                poly = [(a + 0.008, p + 0.008), (b - 0.008, p + 0.008), (b - 0.008, q - 0.008), (a + 0.008, q - 0.008)]
+                poly = [(px + rng.uniform(-0.02, 0.02), pz + rng.uniform(-0.02, 0.02)) for px, pz in poly]
+                prism("Flag", DRY[rng.randrange(len(DRY))], poly, -11.62, top + rng.uniform(-0.006, 0.004), 0.018)
+        solid(((x0 + x1) / 2, top - 0.22, (z0 + z1) / 2), (x1 - x0, 0.4, z1 - z0))
+        ramp((x1, top - 0.02, 306.8), (x1 + 0.55, top - 0.14, 306.8), z1 - z0)
+        iron_door(7.52, 307.45)
+        # lamp on its bracket beside the door
+        with frame(7.6, -9.12, 308.13, pi / 2):
+            lantern(0, 0, 0.45, 6.5, 8.0)
+            block("Bracket plate", rustd, (0, 0.39, 0.0), (0.1, 0.2, 0.025), 0.006)
+            sweep("Bracket scroll", iron, [(0, 0.2, 0.02), (0, 0.28, 0.14), (0, 0.37, 0.3), (0, 0.39, 0.42)], 0.012, 6)
+        # mooring rings on the lip
+        for px, pz, a in ((8.6, 307.86, 0.3), (10.05, 307.82, -0.5), (10.72, 307.2, 1.3)):
+            block("Ring plate", rustd, (px, top + 0.012, pz), (0.16, 0.024, 0.16), 0.006)
+            for dx, dz in ((-0.055, -0.055), (0.055, 0.055)):
+                bolt((px + dx, top + 0.024, pz + dz), (0, 1, 0), 0.012)
+            torus("Staple", iron, (px, top + 0.04, pz), (cos(a), 0, sin(a)), 0.035, 0.014, 10, 6)
+            torus("Mooring ring", rust, (px + 0.09 * cos(a), top + 0.045, pz + 0.09 * sin(a)), (0.25, 1, 0.1), 0.095, 0.018, 20, 7)
+        # ladder down into the water off the lip
+        lz = 308.3
+        while lz < 313 and land_below(10.0, -10.0, lz) > -11.7:
+            lz += 0.1
+        lz += 0.12
+        for x in (9.72, 10.28):
+            sweep("Ladder stile", rustd, [(x, -10.95, lz - 0.55), (x, -10.42, lz - 0.4), (x, -10.35, lz - 0.15), (x, -10.5, lz + 0.02),
+                                         (x, -11.3, lz + 0.05), (x, -13.3, lz + 0.14)], 0.024, 7)
+            hbar((x, -11.45, lz + 0.05), (x, -11.45, lz - 0.45), 0.016, rustd, 6, "Stand-off")
+        for i in range(7):
+            y = -11.15 - i * 0.29
+            hbar((9.72, y, lz + 0.05 + i * 0.012), (10.28, y, lz + 0.05 + i * 0.012), 0.015, weedw if i > 3 else rust, 7, "Rung")
+        ledge_rail()
+        # the skiff, sunk at her mooring
+        sunk_boat((12.0, -12.78, max(lz + 0.9, 310.6)), -0.5, 0.2, -0.13)
+        bow = V(12.0, -12.78, max(lz + 0.9, 310.6)) + V(cos(-0.5), 0, -sin(-0.5)) * 1.22 + Y * 0.5
+        ring_at = V(10.82, -11.17, 307.24)
+        rope([tuple(ring_at), (11.0, -11.18, 307.5), (11.45, -11.7, 308.6), ((bow.x + 11.45) / 2, -12.5, (bow.z + 308.6) / 2), tuple(bow)], 0.018, ropec, 5)
+        shelter(9.65, top, 306.12)
+
+
+# ================================================================ 4. the wreck
+def wreck():
+    section("Wreck", origin=(-66, -12.5, 301))
+    ST = [-7.0, -6.2, -5.0, -3.6, -2.2, -0.9, 0.4, 1.6, 2.8, 3.9, 4.9, 5.8, 6.5, 7.0]
+
+    def hb(s):
+        return float(np.interp(s, [-7, -6, -3, 1, 3.5, 5.5, 6.6, 7], [1.55, 1.95, 2.2, 2.12, 1.65, 0.85, 0.3, 0.04]))
+
+    def dk(s):
+        return 0.8 + 0.7 * max(0, (s - 2) / 5) ** 2 + 0.22 * max(0, (-s - 4) / 3)
+
+    def kl(s):
+        return -1.3 + 1.2 * max(0, (s - 4) / 3) ** 2 + 0.6 * max(0, (-s - 5) / 2)
+
+    def sec(s, t, side, out=0.0):
+        w, d, k = hb(s), dk(s), kl(s)
+        pts = [(0.04, k), (0.52 * w, k + 0.1), (0.86 * w, k + 0.42), (0.98 * w, k + 0.92), (1.02 * w, d - 0.45), (w, d), (1.015 * w, d + 0.62)]
+        i = min(5, int(t))
+        f = t - i
+        z = pts[i][0] + (pts[i + 1][0] - pts[i][0]) * f
+        y = pts[i][1] + (pts[i + 1][1] - pts[i][1]) * f
+        return V(s, y, side * (z + out))
+
+    red = ("steel", (0.40, 0.19, 0.13))
+    black = ("steel", (0.13, 0.13, 0.14))
+    navy = ("steel", (0.19, 0.26, 0.36))
+    inner = ("steel", (0.30, 0.24, 0.19))
+    bands = [red, red, red, black, navy, navy]
+    with frame(66, 12.5, -301), tilted((-66, -11.9, 301), 0.22, 0.47, 0.055):
+        hole = {(1, -1): (4, 7), (2, -1): (4, 8), (3, -1): (5, 7)}  # (band, side): station range
+        for side in (-1, 1):
+            for b in range(6):
+                for i in range(len(ST) - 1):
+                    lo, hi = hole.get((b, side), (99, 99))
+                    if lo <= i < hi:
+                        continue
+                    a, c_ = ST[i], ST[i + 1]
+                    quad = [sec(a, b, side), sec(c_, b, side), sec(c_, b + 1, side), sec(a, b + 1, side)]
+                    mesh("Plating", bands[b], quad, [(0, 1, 2, 3) if side > 0 else (3, 2, 1, 0)], closed=False)
+                    if b == 5:
+                        quad = [sec(a, 5, side, -0.07), sec(c_, 5, side, -0.07), sec(c_, 6, side, -0.07), sec(a, 6, side, -0.07)]
+                        mesh("Bulwark inside", inner, quad, [(3, 2, 1, 0) if side > 0 else (0, 1, 2, 3)], closed=False)
+            sweep("Bulwark cap", rustd, [sec(s, 6, side, -0.035) for s in ST], 0.075, 6, squash=0.7)
+            sweep("Rubbing strake", black, [sec(s, 5, side, 0.04) for s in ST], 0.07, 5)
+            sweep("Guard strake", rustd, [sec(s, 4, side, 0.02) for s in ST], 0.035, 4)
+            for s in (-5.6, -4.3, -2.9, -1.5, 0.0, 1.0, 2.2, 3.4):
+                plank(sec(s, 5, side, -0.11), sec(s, 6, side, -0.11), 0.09, 0.08, rustd, 0, up=(1, 0, 0), label="Bulwark stay")
+        sweep("Stem bar", black, [sec(7, t, 1, -0.04) * 1 for t in (0, 1, 2, 3, 4, 5, 6)], 0.08, 6)
+        # transom
+        loop = [sec(-7, t, -1) for t in range(6, 0, -1)] + [sec(-7, t, 1) for t in range(0, 7)]
+        mesh("Stern plate", navy, loop, [tuple(range(len(loop) - 1, -1, -1))], closed=False)
+        # deck
+        for a, b in zip(ST, ST[1:]):
+            mesh("Deck", ("barnwood", (0.55, 0.53, 0.49)), [sec(a, 5, -1, -0.04), sec(b, 5, -1, -0.04), sec(b, 5, 1, -0.04), sec(a, 5, 1, -0.04)], [(3, 2, 1, 0)], closed=False)
+        # the hole: torn plate, bent frames, black behind
+        for u in (-1.7, -0.9, 0.0, 0.9, 1.6):
+            sweep("Frame", rustd, [sec(u, t, -1, -0.09) for t in (1.0, 1.7, 2.4, 3.1, 3.9)], 0.055, 5)
+        for a, b in zip(ST[3:9], ST[4:10]):
+            mesh("Hold dark", dark, [sec(a, 0.6, -1, -0.55), sec(b, 0.6, -1, -0.55), sec(b, 4.4, -1, -0.5), sec(a, 4.4, -1, -0.5)], [(3, 2, 1, 0)], closed=False)
+        edge = []
+        for i in range(4, 9):
+            edge.append((ST[i], 4 if i in (5, 6) else 3 if i < 8 else 3, -1))
+            edge.append((ST[i], 1, 1))
+        for s_, t, dirn in edge:
+            for k in range(3):
+                a, b = s_ + k * 0.38 - 0.2, s_ + k * 0.38 + 0.18
+                tip = sec((a + b) / 2 + rng.uniform(-0.15, 0.15), t + dirn * rng.uniform(0.2, 0.65), -1, rng.uniform(-0.12, 0.3))
+                for flip in (False, True):
+                    mesh("Torn plate", red if t < 3 else black, [sec(a, t, -1), sec(b, t, -1), tip], [(2, 1, 0) if flip else (0, 1, 2)], closed=False)
+        # rust blooms and weed on the exposed side
+        for i in range(34):
+            s_, t = rng.uniform(-6.5, 5.5), rng.uniform(1.0, 5.6)
+            if -2.3 < s_ < 2.3 and t < 4.3:
+                continue
+            da, dt = rng.uniform(0.2, 0.7), rng.uniform(0.25, 0.7)
+            pts = [sec(s_, t, -1, 0.02)]
+            for k in range(7):
+                a = tau * k / 7
+                j = rng.uniform(0.5, 1.15)
+                pts.append(sec(max(-6.9, min(6.4, s_ + da * j * cos(a))), max(0.3, min(5.95, t + dt * j * sin(a))), -1, 0.014))
+            ob = mesh("Rust bloom", ("steel", (0.62, 0.40, 0.25)) if t > 1.6 else weedw, pts, [(0, 1 + (k + 1) % 7, 1 + k) for k in range(7)], closed=False)
+        # name on each bow
+        x0, y0, x1, y1 = TILES["wreck"]
+        for side in (-1, 1):
+            cols = [2.6, 2.8, 3.35, 3.9, 4.4, 4.9, 5.15]
+            verts, uv = [], []
+            for row, t in enumerate((4.12, 4.86)):
+                for k, s_ in enumerate(cols):
+                    verts.append(tuple(sec(s_, t, side, 0.05)))
+                    f = (s_ - cols[0]) / (cols[-1] - cols[0])
+                    f = f if side > 0 else 1 - f
+                    uv.append(((x0 + (x1 - x0) * f) / ATLAS, 1 - (y1 if row == 0 else y0) / ATLAS))
+            faces = [(k, k + 1, k + 8, k + 7) for k in range(6)]
+            if side < 0:
+                faces = [f[::-1] for f in faces]
+            ob = part("Name", ("headsigns", (1.0, 1.0, 1.0)), verts, faces, uv=uv)
+            ob["cast"] = False
+        # -- wheelhouse aft --
+        H = 2.25
+        with frame(-3.6, 0.82, 0):
+            white = ("enamel", (0.60, 0.60, 0.55))
+            for sx, sz, w, axis in ((1.25, 0, 2.2, "x"), (-1.25, 0, 2.2, "x"), (0, 1.1, 2.5, "z"), (0, -1.1, 2.5, "z")):
+                with frame(sx, 0, sz, pi / 2 if axis == "x" else 0):
+                    block("House wall", white, (0, 0.55, 0), (w, 1.1, 0.07), 0.012)
+                    block("House head", white, (0, H - 0.14, 0), (w, 0.28, 0.07), 0.012)
+                    n = 3
+                    for i in range(n + 1):
+                        block("Window post", white, (-w / 2 + 0.05 + i * (w - 0.1) / n, 1.54, 0), (0.1, 0.9, 0.08), 0.01)
+                    for i in range(n):
+                        cx = -w / 2 + (i + 0.5) * w / n
+                        ww = w / n - 0.1
+                        block("Window frame", rustd, (cx, 1.11, 0), (ww, 0.045, 0.1))
+                        block("Window frame", rustd, (cx, 1.97, 0), (ww, 0.045, 0.1))
+                        # shards left in the frames
+                        for s_ in (-1, 1):
+                            mesh("Shard", glass, [(cx + s_ * ww / 2, 1.13, 0), (cx + s_ * ww * rng.uniform(0.05, 0.4), 1.13, 0),
+                                                  (cx + s_ * ww / 2, 1.13 + rng.uniform(0.2, 0.7), 0)], [(0, 1, 2)], closed=False)
+                    block("Rust weep", ("steel", (0.55, 0.36, 0.24)), (rng.uniform(-0.6, 0.6), 0.75, 0.037), (0.09, 0.7, 0.004))
+                    block("Rust weep", ("steel", (0.55, 0.36, 0.24)), (rng.uniform(-0.8, 0.8), 0.45, -0.037), (0.06, 0.85, 0.004))
+            block("House dark", dark, (0, 0.6, 0), (2.3, 1.0, 2.0))
+            block("Console", darkw, (0.85, 1.0, 0), (0.45, 0.3, 1.7), 0.02)
+            torus("Ship wheel", deck2, (0.5, 1.25, 0), X, 0.3, 0.03, 16, 5)
+            for k in range(6):
+                a = tau * k / 6
+                hbar((0.5, 1.25, 0), (0.5, 1.25 + 0.38 * sin(a), 0.38 * cos(a)), 0.016, deck2, 5, "Spoke")
+            block("House roof", white, (0.08, H + 0.06, 0), (2.9, 0.12, 2.55), 0.04)
+            block("Door hole", dark, (-1.295, 0.95, 0.45), (0.01, 1.7, 0.7))
+            block("Door", white, (-1.75, 0.95, 0.86), (0.75, 1.7, 0.05), 0.01, rot=Matrix.Rotation(0.5, 3, "Y"))
+            lifebuoy(0.6, 0.72, -1.17, (0, 0, 1))
+            bk.lathe("Funnel", ("steel", (0.45, 0.14, 0.08)), (-1.75, 0.0, -0.45), (-1.95, 2.9, -0.45), [(0, 0.34), (0.85, 0.3), (1, 0.31)], 12, caps=(True, False))
+            bk.lathe("Funnel top", black, (-1.93, 2.62, -0.45), (-1.96, 2.95, -0.45), [(0, 0.325), (1, 0.325)], 12, caps=(False, False))
+            hbar((-0.6, H + 0.1, 0.6), (-0.8, H + 1.6, 0.6), 0.025, rustd, 6, "Aerial mast")
+            hbar((-0.77, H + 1.25, 0.2), (-0.77, H + 1.25, 1.0), 0.016, rustd, 5, "Spreader")
+        # -- mast, derrick and rigging --
+        foot = V(1.9, 0.82, 0)
+        head = V(1.75, 6.4, 0)
+        bk.lathe("Mast", ("steel", (0.55, 0.45, 0.32)), foot, head, [(0, 0.16), (0.5, 0.13), (1, 0.08)], 10)
+        boom_end = V(5.0, 3.3, -1.5)
+        sweep("Derrick boom", ("steel", (0.50, 0.40, 0.28)), [(2.02, 1.7, -0.05), tuple(boom_end)], 0.085, 8)
+        hbar((1.78, 5.4, -0.9), (1.78, 5.4, 0.9), 0.035, rustd, 6, "Crosstree")
+        for p, q in ((head, V(6.9, 2.1, 0)), (head, V(-3.3, 3.1, 0)), (head, sec(0.6, 6, 1, -0.05)), (head, sec(0.6, 6, -1, -0.05)), (head, boom_end)):
+            hbar(tuple(p), tuple(q), 0.013, iron, 4, "Rigging")
+        hbar((-3.3, 3.1, 0), (-7.0, 1.7, 0), 0.01, iron, 3, "Rigging")
+        rope([tuple(boom_end), (5.05, 2.2, -1.75), (5.1, 1.2, -2.0)], 0.02, rope_dark, 4)
+        torus("Block", rustd, (5.1, 1.05, -2.0), X, 0.11, 0.05, 10, 5)
+        block("Trawl winch bed", rustd, (0.6, 0.98, 0), (0.7, 0.32, 1.7), 0.03)
+        roundbar((0.6, 1.33, -0.75), (0.6, 1.33, 0.75), 0.2, rustd, n=12, label="Drum")
+        roundbar((0.6, 1.33, -0.45), (0.6, 1.33, 0.45), 0.25, rope_dark, n=12, label="Warp")
+        for z in (-0.78, -0.48, 0.48, 0.78):
+            torus("Flange", iron, (0.6, 1.33, z), Z, 0.3, 0.035, 14, 4)
+        block("Hatch", darkw, (3.4, 0.99 + 0.08, 0.1), (1.3, 0.3, 1.2), 0.03)
+        for s_ in (-5.9,):
+            for side in (-1, 1):
+                p = sec(s_, 5, side, -0.2)
+                sweep("Gallows", rustd, [(p.x, p.y, p.z), (p.x, p.y + 1.7, p.z * 0.95), (p.x + 0.45, p.y + 2.0, p.z * 0.9), (p.x + 0.9, p.y + 1.7, p.z * 0.95), (p.x + 0.9, p.y, p.z)], 0.085, 6)
+        bollard(5.6, dk(5.6), 0)
+        # anchor at the bow
+        hbar(sec(6.0, 5.6, -1, 0.12), sec(6.0, 4.0, -1, 0.16), 0.05, rustd, 8, "Anchor shank")
+        c0 = sec(6.0, 4.0, -1, 0.16)
+        sweep("Anchor arms", rustd, [c0 + V(-0.45, 0.28, -0.02), c0 + V(-0.3, 0.02, -0.03), c0 + V(0, -0.08, -0.04), c0 + V(0.3, 0.02, -0.03), c0 + V(0.45, 0.28, -0.02)], [0.02, 0.06, 0.07, 0.06, 0.02], 7)
+        for x, t in ((-4.8, 4.6), (-1.0, 5.3), (1.7, 4.7)):
+            tyre(tuple(sec(x, t, -1, 0.14)), (0, 0, 1))
+        # -- nets spilling over the rail --
+        for s0, s1, depth, nu in ((-2.6, 0.2, 5.2, 12), (1.0, 2.6, 3.6, 8)):
+            def at(u, v):
+                s_ = s0 + (s1 - s0) * u + 0.25 * sin(v * 5 + u * 3) * v
+                t = 6.2 - depth * v * (0.75 + 0.25 * sin(u * 5.5 + 1) ** 2)
+                return sec(s_, min(6, t), -1, 0.12 + 0.06 * sin(u * 13 + v * 7) * v + max(0, t - 6) * 0.3)
+
+            for i in range(nu + 1):
+                sweep("Net line", netc, [at(i / nu, j / 8) for j in range(9)], 0.011, 3, (False, False))
+            for j in range(1, 10):
+                sweep("Net line", netc, [at(i / 8, j / 9 + 0.02 * sin(i * 2 + j)) for i in range(9)], 0.011, 3, (False, False))
+            rope([at(i / 8, 0) for i in range(9)], 0.05, netb, 5, "Bunched net")
+            for i in range(5):
+                lump(tuple(at((i + 0.5) / 5, 0.93)), 0.13, orange if i % 2 else blacke, (1, 1, 1), 7, 4, 0.05, "Trawl float")
+    with frame(66, 12.5, -301):
+        # the rocks that hold her
+        for x, z, r, y in ((-60.0, 300.0, 1.6, -13.0), (-59.2, 302.4, 1.2, -12.9), (-63.0, 304.0, 1.5, -13.1), (-67.5, 303.9, 1.3, -13.2), (-70.5, 299.0, 1.4, -13.2),
+                           (-72.4, 301.4, 0.9, -12.8), (-61.4, 298.0, 0.9, -12.9), (-65.0, 297.8, 0.7, -12.95), (-57.8, 299.8, 0.8, -12.7)):
+            lump((x, y, z), r, ("shale", (0.66, 0.70, 0.68)), (1.15, 0.85, 1.0), 11, 7, 0.24, "Reef rock", 0.75)
+        with frame(-66, -11.6, 301, 0.22):
+            solid((-0.3, 0.0, 0.2), (13.6, 1.9, 4.2))
+            solid((-3.6, 1.8, 0.9), (2.9, 2.4, 2.8))
+            solid((6.0, 0.2, 0.0), (1.8, 2.0, 1.8))
+
+
 # ---------------------------------------------------------------- run
 paint_atlas()
 cliff_stairs()
 jetty()
 grounds()
+boat_shed()
+cave_fittings()
+wreck()
 
 bk.save("Cove.blend", 60.0, (-45, -280, -6))

@@ -42,21 +42,49 @@ def mix(a, b, w):
     return tuple(x * (1 - w) + y * w for x, y in zip(a, b))
 
 
-def tinted(key, t, step=0.05):
-    return (key, tuple(q(v, step) for v in t))
+def tinted(key, t, step=0.03):
+    """Quantise brightness and colour balance apart, so rounding never shifts the hue."""
+    lum = max(1e-4, sum(t) / 3)
+    bright = q(lum, step * min(1.0, max(0.25, lum)))
+    return (key, tuple(round(bright * q(v / lum, 0.012), 3) for v in t))
+
+
+def jit(base, k):
+    """One brightness for all three channels."""
+    return tuple(v * k for v in base)
+
+
+def noise(x, y, seed=0):
+    """Smooth value noise in -1..1."""
+    ix, iy = floor(x), floor(y)
+    fx, fy = x - ix, y - iy
+    fx, fy = fx * fx * (3 - 2 * fx), fy * fy * (3 - 2 * fy)
+    h = lambda i, j: Random((i * 7349 + j * 1009 + seed * 31) & 0xFFFFFF).uniform(-1, 1)
+    a = h(ix, iy) * (1 - fx) + h(ix + 1, iy) * fx
+    b = h(ix, iy + 1) * (1 - fx) + h(ix + 1, iy + 1) * fx
+    return a * (1 - fy) + b * fy
+
+
+def stain(base, col, w):
+    """Darken and colour a finish by weight w."""
+    return mix(base, tuple(b * c for b, c in zip(base, col)), max(0.0, min(1.0, w)))
+
+
+MOSSY = (0.56, 0.66, 0.43)
 
 
 # Palette.
-WW = (2.06, 1.98, 1.82)           # old whitewash, over the grimed enamel grain
-STONE = (1.02, 1.0, 0.98)        # dressed stone where the wash has gone
+WW = (1.76, 1.7, 1.47)           # old whitewash, over the grimed enamel grain
+STONE = (0.99, 0.93, 0.92)
+BUFF = (1.16, 1.09, 1.08)        # dressed stone where the wash has gone
 whitewash = ("enamel", WW)
 dressed = ("ivory", STONE)
-dressed2 = ("ivory", (1.25, 1.24, 1.2))
+dressed2 = ("ivory", BUFF)
 ironwork = ("steel", (0.25, 0.27, 0.3))
 ironred = ("steel", (0.75, 0.42, 0.3))
 rusty = ("steel", (0.85, 0.6, 0.45))
 brass = ("steel", (1.5, 1.12, 0.55))
-paintw = ("enamel", (1.05, 1.06, 1.02))
+paintw = ("enamel", (1.0, 0.96, 0.84))
 black = ("enamel", (0.06, 0.07, 0.07))
 dark = ("enamel", (0.02, 0.022, 0.024))
 pane = ("pane", (1.0, 1.0, 1.0))
@@ -123,6 +151,7 @@ def prism(spec, pts, z0, z1, name="Prism", bevel=0.0, sm=None):
     area = sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(pts, pts[1:] + pts[:1]))
     if area < 0:
         pts = pts[::-1]
+    z0, z1 = min(z0, z1), max(z0, z1)
     n = len(pts)
     verts = [(x, y, z0) for x, y in pts] + [(x, y, z1) for x, y in pts]
     faces = [tuple(reversed(range(n))), tuple(range(n, 2 * n))]
@@ -244,45 +273,55 @@ def angdiff(a, b):
 
 
 # Weather: runs of rust and algae, as (angle, width in metres, top, length, colour, strength).
-RUST = (0.9, 0.5, 0.28)
-ALGAE = (0.42, 0.56, 0.3)
-GRIME = (0.56, 0.57, 0.58)
+RUST = (0.84, 0.6, 0.42)
+ALGAE = (0.56, 0.66, 0.43)
+GRIME = (0.6, 0.6, 0.55)
 STREAKS = []
 for i in range(30):
     STREAKS.append((u(0, tau), u(0.4, 1.1), H_SHAFT, u(3.0, 11.0), RUST if i % 3 == 0 else GRIME, u(0.4, 0.85)))
 for t, y0, y1 in WINDOWS:
     STREAKS.append((t, 0.7, y0, u(1.6, 3.2), RUST, 0.55))
-for i in range(24):
-    STREAKS.append((u(0, tau), u(0.5, 1.6), u(2.0, 6.5), u(2.0, 6.0), ALGAE, u(0.3, 0.7)))
+for i in range(14):
+    STREAKS.append((u(0, tau), u(0.5, 1.6), u(2.0, 6.5), u(2.0, 6.0), ALGAE, u(0.25, 0.5)))
 BLOTCH = [(u(0, tau), u(1, 24), u(0.8, 3.2), u(-0.2, 0.1)) for _ in range(90)]
+
+
+def algae(t, y):
+    """0..1: how green the foot of the tower is; taller and thicker on the porch (north) side."""
+    north = max(0.0, -cos(t))
+    top = 2.0 + 1.6 * north + 0.45 * sin(3 * t + 1) + 0.3 * sin(7 * t + 2)
+    w = (top - y) / top + 0.2 * noise(t * 17, y * 3.1, 4) + 0.1 * noise(t * 41, y * 7.0, 9)
+    return max(0.0, min(1.0, w)) ** 1.15 * (0.75 + 0.25 * north)
 
 
 def shell_tint(t, y):
     course = int((y - 1.0) / CH)
     seg = floor((t + (course % 2) * pi / 20) / (tau / 20))
     h = Random(course * 131 + (seg % 20) * 17 + 5)
-    base = WW
-    base = tuple(v * (1 + h.uniform(-0.055, 0.04)) for v in base)
+    base = jit(WW, 1 + h.uniform(-0.05, 0.04))
     # One broad red band, flaking back to the old wash.
     if 12.6 < y < 16.3:
-        worn = 0.06 + 0.3 * h.random() ** 2
+        worn = 0.1 + 0.1 * h.random() + 0.08 * noise(t * 9, y * 1.7, 2)
         if y < 13.15 or y > 15.75:
-            worn += 0.12
-        base = mix((1.18, 0.34, 0.27), WW, min(0.75, worn))
+            worn += 0.1
+        base = mix(jit((1.04, 0.34, 0.25), 1 + h.uniform(-0.05, 0.05)), WW, worn)
     for bt, by, br, bv in BLOTCH:
         d = sqrt((angdiff(t, bt) * R(y)) ** 2 + (y - by) ** 2)
         if d < br:
-            base = tuple(v * (1 + bv * (1 - d / br)) for v in base)
+            base = jit(base, 1 + bv * 0.6 * (1 - d / br))
     for st, w, top, length, col, s in STREAKS:
         d = abs(angdiff(t, st)) * R(y)
-        if d < w / 2 and top - length < y < top:
-            weight = s * (1 - d / (w / 2) * 0.6) * (1 - (top - y) / length * 0.8)
-            base = mix(base, tuple(b * c for b, c in zip(base, col)), weight)
-    if y < 3.2:
-        north = 0.65 + 0.35 * max(0, -cos(t))
-        weight = (3.2 - y) / 2.2 * north * h.uniform(0.35, 1.0)
-        base = mix(base, (0.62, 0.74, 0.55), min(0.8, weight))
-    return ("enamel", tuple(q(v, 0.085) for v in base))
+        if d < w and top - length < y < top:
+            weight = s * (1 - d / w) * (1 - (top - y) / length)
+            base = stain(base, col, weight * 0.7)
+    for wt, y0, _ in WINDOWS:
+        d = abs(angdiff(t, wt)) * R(y)
+        if d < 0.45 and y0 - 1.7 < y < y0:
+            base = stain(base, (0.66, 0.7, 0.56), 0.6 * (1 - d / 0.45) * (1 - (y0 - y) / 1.7))
+    # Damp and dirt at the foot, green over the grime.
+    base = jit(base, 1 - 0.2 * max(0.0, 1 - y / 4.5))
+    base = stain(base, MOSSY, algae(t, y) * 0.9)
+    return tinted("enamel", base, 0.035)
 
 
 def holes():
@@ -335,10 +374,19 @@ def shell():
             for a, b, c, d in rects:
                 if b - a < 1e-5 or d - c < 1e-5:
                     continue
-                faces.append((vert(a, c), vert(b, c), vert(b, d), vert(a, d)))
-                fmat.append(index[spec])
-                rc = rad_at(c)
-                uvs.append([(a * 4.4 / 1.0, c), (b * 4.4, c), (b * 4.4, d), (a * 4.4, d)])
+                # Finer faces low down, so the green fades instead of stepping.
+                nt, ny = (2, 2 if d - c > 0.2 else 1) if c < 4.2 else (1, 1)
+                for ix in range(nt):
+                    for iy in range(ny):
+                        p0, p1 = a + (b - a) * ix / nt, a + (b - a) * (ix + 1) / nt
+                        h0, h1 = c + (d - c) * iy / ny, c + (d - c) * (iy + 1) / ny
+                        fine = shell_tint((p0 + p1) / 2, (h0 + h1) / 2) if nt > 1 else spec
+                        if fine not in index:
+                            index[fine] = len(specs)
+                            specs.append(fine)
+                        faces.append((vert(p0, h0), vert(p1, h0), vert(p1, h1), vert(p0, h1)))
+                        fmat.append(index[fine])
+                        uvs.append([(p0 * 4.4, h0), (p1 * 4.4, h0), (p1 * 4.4, h1), (p0 * 4.4, h1)])
     mesh("Shaft", specs, verts, faces, fmat, uvs, sm=0.5)
 
 
@@ -362,29 +410,27 @@ def joints_and_runs():
 
     def run(t, top, length, width, col, strength):
         ys = [top]
-        while ys[-1] > top - length:
+        while ys[-1] > max(1.0, top - length) + 1e-4:
             y = ys[-1]
             below = [yy for yy, _ in ROWS if yy < y - 1e-4]
-            nxt = max(y - 0.45, top - length, below[-1] if below else 1.0)
-            ys.append(nxt)
-            if nxt <= 1.0:
-                break
-        drift = u(-0.004, 0.004)
-        for n_, (a, b) in enumerate(zip(ys, ys[1:])):
-            fa, fb = (top - a) / length, (top - b) / length
-            wa, wb = width * (1 - fa * 0.85) / R(a), width * (1 - fb * 0.85) / R(b)
-            base = shell_tint(t, (a + b) / 2)[1]
-            s = strength * (1 - fa * 0.85)
-            spec = tinted("enamel", mix(base, tuple(x * y for x, y in zip(base, col)), s), 0.09)
-            ta, tb = t + drift * n_, t + drift * (n_ + 1)
-            pts = [S(tb - wb / 2, b, 0.006), S(tb + wb / 2, b, 0.006), S(ta + wa / 2, a, 0.006), S(ta - wa / 2, a, 0.006)]
-            mesh("Rust run", spec, pts, [(0, 1, 2, 3)], cast=False)
+            ys.append(max(y - 0.5, top - length, below[-1] if below else 1.0))
+        drift = u(-0.003, 0.003)
+        for wide, part_, lift in ((3.0, 0.45, 0.005), (1.1, 1.0, 0.008)):
+            for n_, (a, b) in enumerate(zip(ys, ys[1:])):
+                fa, fb = (top - a) / length, (top - b) / length
+                wa, wb = wide * width * (1 - fa * 0.8) / R(a), wide * width * (1 - fb * 0.8) / R(b)
+                base = shell_tint(t, (a + b) / 2)[1]
+                spec = tinted("enamel", stain(base, col, strength * part_ * (1 - fa * 0.9)), 0.035)
+                ta, tb = t + drift * n_, t + drift * (n_ + 1)
+                pts = [S(tb - wb / 2, b, lift), S(tb + wb / 2, b, lift), S(ta + wa / 2, a, lift), S(ta - wa / 2, a, lift)]
+                mesh("Rust run", spec, pts, [(0, 1, 2, 3)], cast=False)
 
     for t, y0, y1 in WINDOWS:
-        for dx in (-0.2, 0.19):
-            run(t + dx / R(y0), y0 - 0.09, u(0.8, 1.9), u(0.05, 0.09), (0.95, 0.52, 0.28), 0.8)
+        for dx in (-0.22, 0.2):
+            run(t + dx / R(y0), y0 - 0.09, u(0.9, 1.9), u(0.04, 0.08), (0.86, 0.55, 0.32), 0.7)
+        run(t + u(-0.08, 0.08) / R(y0), y0 - 0.11, u(1.0, 1.6), 0.17, (0.6, 0.67, 0.5), 0.45)
     for i in range(34):
-        run(i * tau / 34 + u(-0.05, 0.05), H_SHAFT - 0.02, u(0.6, 4.5), u(0.04, 0.12), (0.9, 0.55, 0.32), u(0.4, 0.85))
+        run(i * tau / 34 + u(-0.05, 0.05), H_SHAFT - 0.02, u(0.8, 5.0), u(0.035, 0.09), (0.84, 0.54, 0.34), u(0.35, 0.8))
 
 
 def window(t, y0, y1):
@@ -409,7 +455,7 @@ def window(t, y0, y1):
         n = len(local)
         verts = local + [(max(-hw, min(hw, p[0])), p[1], zin) for p in local]
         faces = [(i, (i + 1) % n, (i + 1) % n + n, i + n) for i in range(n)]
-        mesh("Reveal", ("enamel", (1.55, 1.56, 1.55)), verts, faces)
+        mesh("Reveal", ("enamel", jit(WW, 0.82)), verts, faces)
         mesh("Dark within", dark, [(-hw, y0, zin - 0.02), (hw, y0, zin - 0.02), (hw, y1, zin - 0.02), (-hw, y1, zin - 0.02)], [(0, 1, 2, 3)])
         wood = ("barnwood", (1.25, 1.22, 1.18))
         for s in (-1, 1):
@@ -444,10 +490,9 @@ def plinth():
     def stone(i, j):
         h = Random((i // 3 + (j % 2) * 7) * 31 + j)
         t = (i + 0.5) / N * tau
-        base = tuple(v * h.uniform(0.86, 1.08) for v in (1.02, 1.01, 0.98))
-        if j < 3:
-            base = mix(base, (0.5, 0.66, 0.42), h.uniform(0.2, 0.75) * (0.6 + 0.4 * max(0, -cos(t))))
-        return tinted("ivory", base, 0.07)
+        y = (-0.2, 0.2, 0.35, 0.36, 0.5, 0.68, 0.72, 0.76, 0.79, 0.81, 0.86, 0.92, 0.97, 1.0)[j]
+        base = jit(STONE, h.uniform(0.93, 1.07) * (0.82 + 0.15 * min(1.0, max(0.0, y))))
+        return tinted("ivory", stain(base, MOSSY, algae(t, y * 0.6) * 0.85), 0.035)
 
     revolve([(5.79, -0.35), (5.79, 0.05), (5.78, 0.34), (5.75, 0.355), (5.78, 0.37), (5.78, 0.66), (5.74, 0.7),
              (5.72, 0.74), (5.66, 0.78), (5.56, 0.79), (5.53, 0.83), (5.57, 0.9), (5.56, 0.95), (5.49, 0.99),
@@ -477,9 +522,9 @@ def porch():
     with frame(0, 0, 0, pi):
         def stones(x, w, y0, n, h, z0, z1, name):
             for j in range(n):
-                t = tuple(v * u(0.9, 1.08) for v in (1.3, 1.32, 1.34))
+                t = jit(BUFF, u(0.9, 1.08))
                 if j < 2:
-                    t = mix(t, (0.7, 0.82, 0.58), 0.45 - j * 0.2)
+                    t = stain(t, MOSSY, 0.5 - j * 0.22)
                 box(tinted("ivory", t), x, y0 + j * h + h / 2, (z0 + z1) / 2, w, h - 0.014, z1 - z0, 0.018, name)
 
         for s in (-1, 1):
@@ -488,9 +533,9 @@ def porch():
                 h = 0.4
                 y0 = 0.0 + j * h
                 long = j % 2 == 0
-                t = tuple(v * u(0.92, 1.07) for v in (1.28, 1.3, 1.33))
+                t = jit(BUFF, u(0.92, 1.07))
                 if j < 2:
-                    t = mix(t, (0.7, 0.82, 0.58), 0.45 - j * 0.2)
+                    t = stain(t, MOSSY, 0.5 - j * 0.22)
                 w_out = 1.34
                 box(tinted("ivory", t), s * (0.6 + (w_out - 0.6) / 2), y0 + h / 2, front - 0.2, w_out - 0.6, h - 0.012, 0.4, 0.016, "Porch quoin")
                 box(dressed2, s * (1.27 if long else 1.27), y0 + h / 2, front - 0.4 - 0.7, 0.13 if long else 0.11, h - 0.014, 1.4, 0.012, "Porch cheek")
@@ -507,7 +552,7 @@ def porch():
             a = atan(0.9 / 1.3)
             for j in range(4):
                 f = (j + 0.5) / 4
-                box(("ivory", (0.95, 0.96, 0.93)) if j % 2 else dressed, s * (1.42 - f * 1.44), 3.13 + f * 0.99 + 0.02, front - 0.66, 0.445, 0.11, 1.55, 0.02, "Coping",
+                box(("ivory", STONE) if j % 2 else dressed, s * (1.42 - f * 1.44), 3.13 + f * 0.99 + 0.02, front - 0.66, 0.445, 0.11, 1.55, 0.02, "Coping",
                     rot=Matrix.Rotation(-s * a, 3, "Z"))
             box(dressed, s * 1.38, 3.17, front - 0.02, 0.24, 0.2, 0.22, 0.025, "Kneeler")
         lathe("Apex finial", dressed, (0, 4.08, front - 0.1), (0, 4.45, front - 0.1), [(0, 0.1), (0.2, 0.06), (0.45, 0.05), (0.62, 0.1), (0.8, 0.09), (1, 0.01)], 10)
@@ -521,7 +566,7 @@ def porch():
         zd = front - 0.34
         box(dark, 0, 1.53, zd - 0.08, 1.24, 2.2, 0.04, 0, "Door dark")
         for i in range(6):
-            t = tuple(v * u(0.85, 1.1) for v in (0.66, 0.72, 0.62))
+            t = jit((0.66, 0.72, 0.62), u(0.85, 1.1))
             box(tinted("barnwood", t), -0.5 + i * 0.2, 1.53, zd, 0.193, 2.15, 0.07, 0.008, "Door plank")
         for y in (0.86, 1.7, 2.3):
             sweep("Strap hinge", ironwork, [(-0.595, y, zd + 0.042), (0.2, y, zd + 0.042), (0.36, y, zd + 0.042)], [0.04, 0.026, 0.008], 6, squash=0.22, up=(0, 0, 1))
@@ -537,17 +582,17 @@ def porch():
         roundbar((0.4, 1.405, zd + 0.045), (0.4, 1.405, zd + 0.085), 0.02, ironwork, n=8)
         box(dark, 0.4, 1.26, zd + 0.052, 0.012, 0.035, 0.004, 0, "Keyhole")
         # Landing and three worn steps.
-        for j, (top, z0, z1, w) in enumerate([(0.45, front - 0.55, front + 0.36, 2.0), (0.30, front + 0.34, front + 0.68, 2.3), (0.15, front + 0.66, front + 1.0, 2.6)]):
+        for j, (top, z0, z1, w) in enumerate([(0.45, front - 0.55, front + 0.36, 2.5), (0.30, front + 0.34, front + 0.68, 2.55), (0.15, front + 0.66, front + 1.0, 2.6)]):
             for i in range(3):
-                t = tuple(v * u(0.88, 1.06) for v in (0.98, 0.97, 0.93))
+                t = jit(STONE, u(0.88, 1.06))
                 box(tinted("ivory", t), (i - 1) * w / 3, top - 0.075, (z0 + z1) / 2, w / 3 - 0.012, 0.15, z1 - z0, 0.022, "Step")
             box(dressed, 0, top - 0.3, (z0 + z1) / 2 - 0.04, w - 0.08, 0.32, z1 - z0 - 0.04, 0, "Step core")
-        solid((0, 0.225, front - 0.1), (2.0, 0.45, 0.92))
-        run, rise = 0.98, 0.45
+        solid((0, 0.225, front - 0.1), (2.6, 0.45, 0.92))
+        run, rise = 1.07, 0.50
         a = atan(rise / run)
-        zc, yc = front + 0.36 + run / 2 - 0.02, rise / 2
+        zc, yc = front + 0.36 + run / 2, 0.45 - rise / 2
         # Pitched ramp. In this frame the steps rise towards -Z, so the pitch is positive.
-        solid((0, yc - 0.06 * cos(a), zc - 0.06 * sin(a)), (2.2, 0.12, sqrt(run * run + rise * rise)), a)
+        solid((0, yc - 0.06 * cos(a), zc - 0.06 * sin(a)), (2.6, 0.12, sqrt(run * run + rise * rise)), a)
         for s in (-1, 1):
             solid((s * 0.97, 1.55, front - 0.5), (0.74, 3.1, 1.0))
         solid((0, 1.55, front - 0.55), (1.2, 3.1, 0.3))
@@ -593,7 +638,7 @@ def gallery():
 
     def stone(i, j):
         h = Random(i // 2 * 13 + j * 101)
-        return tinted("ivory", tuple(v * h.uniform(0.82, 1.04) for v in (1.3, 1.33, 1.38)), 0.07)
+        return tinted("ivory", jit(BUFF, h.uniform(0.82, 1.04)), 0.07)
 
     revolve([(R(H_SHAFT) - 0.03, 24.28), (3.44, 24.32), (3.47, 24.4), (3.41, 24.46), (3.36, 24.5), (3.36, 25.3), (3.45, 25.36),
              (3.5, 25.45), (3.62, 25.5), (3.64, 25.56)], 48, name="Cornice", fn=stone, sm=0.8)
@@ -602,12 +647,12 @@ def gallery():
     for i in range(30):
         with frame(0, 0, 0, i * tau / 30):
             with frame(0, 0, 0, -pi / 2):
-                t = tuple(v * u(0.85, 1.05) for v in (1.3, 1.3, 1.32))
+                t = jit(BUFF, u(0.85, 1.05))
                 prism(tinted("ivory", t), profile, -0.13, 0.13, "Corbel")
     # Deck of big stone flags with a drip moulding.
     def deck(i, j):
         h = Random(i // 4 * 7 + (j > 3))
-        return tinted("ivory", tuple(v * h.uniform(0.82, 1.02) for v in (1.02, 1.04, 1.04)), 0.06)
+        return tinted("ivory", jit(STONE, h.uniform(0.82, 1.02)), 0.06)
 
     revolve([(3.3, 25.55), (4.22, 25.55), (4.28, 25.62), (4.36, 25.66), (4.38, 25.74), (4.34, 25.82), (4.38, 25.86), (4.38, 25.98), (4.35, 26.0), (2.3, 26.0)],
             48, name="Gallery deck", fn=deck, sm=0.6)
@@ -634,7 +679,7 @@ def gallery():
 def lantern():
     section("Lantern")
     MR, GR = 2.36, 2.26
-    white = lambda i, j: tinted("enamel", tuple(v * Random(i // 4 * 3 + j).uniform(0.86, 1.04) for v in (0.95, 0.99, 0.97)), 0.05)
+    white = lambda i, j: tinted("enamel", jit((0.98, 0.94, 0.82), Random(i // 4 * 3 + j).uniform(0.86, 1.04)), 0.05)
     revolve([(MR + 0.08, 26.0), (MR + 0.08, 26.1), (MR, 26.14), (MR, 27.42), (MR + 0.05, 27.45), (MR + 0.13, 27.52), (MR + 0.13, 27.58), (MR + 0.02, 27.62), (GR - 0.08, 27.62)],
             48, name="Murette", fn=white, sm=0.6)
     # Inside faces, so nothing is hollow when seen through the glass.
@@ -644,7 +689,7 @@ def lantern():
     for i in range(16):
         t = i * tau / 16
         with frame(0, 0, 0, t):
-            box(("enamel", (0.8, 0.83, 0.82)), 0, 26.78, MR + 0.012, 0.085, 1.3, 0.03, 0.006, "Murette rib")
+            box(("enamel", (0.84, 0.8, 0.7)), 0, 26.78, MR + 0.012, 0.085, 1.3, 0.03, 0.006, "Murette rib")
             for j in range(7):
                 for s in (-1, 1):
                     bolt((s * 0.026, 26.24 + j * 0.18, MR + 0.026), 0.013, spec=ironwork if (i + j) % 3 else rusty)
@@ -693,7 +738,7 @@ def lantern():
             roundbar((0, 29.3, GR + 0.03), (0, 29.3, GR + 0.2), 0.011, ironwork, n=5)
     revolve([(GR + 0.06, y0 - 0.02), (GR + 0.09, y0 + 0.04), (GR + 0.02, y0 + 0.09), (GR - 0.06, y0 + 0.09)], 48, frame_c, "Glazing sill")
     revolve([(GR - 0.08, 30.86), (GR + 0.04, 30.86), (GR + 0.07, 30.95), (GR + 0.05, 31.08), (GR + 0.16, 31.14), (GR + 0.2, 31.22), (GR + 0.17, 31.27), (GR + 0.08, 31.29)],
-            48, ("enamel", (0.9, 0.93, 0.9)), "Head ring")
+            48, ("enamel", (0.92, 0.88, 0.76)), "Head ring")
 
     def copper(i, j):
         h = Random((i // 2) * 71 + j * 3)
@@ -703,7 +748,7 @@ def lantern():
             t = mix(t, (0.28, 0.5, 0.4), h.uniform(0.35, 0.9))
         elif g < 0.16:
             t = mix(t, (0.4, 0.22, 0.14), 0.8)
-        return tinted("enamel", tuple(v * h.uniform(0.85, 1.1) for v in t), 0.05)
+        return tinted("enamel", jit(t, h.uniform(0.85, 1.1)), 0.05)
 
     dome = [(GR + 0.12, 31.28), (2.28, 31.36), (2.2, 31.62), (2.02, 31.96), (1.74, 32.3), (1.4, 32.6), (1.02, 32.85), (0.66, 33.01), (0.46, 33.08)]
     revolve(dome, 48, name="Dome", fn=copper, sm=0.8)
@@ -828,17 +873,58 @@ def lens():
 
 # ---------------------------------------------------------------- shared joinery
 
-def wallbox(x0, x1, y0, y1, z0, z1, specs, name="Wall", lm=0.0, hit=True):
+def wallbox(x0, x1, y0, y1, z0, z1, specs, name="Wall", lm=0.0, hit=True, skip=None):
     """A block with its own finish on each face: specs = (-x, +x, -y, +y, -z, +z)."""
     v = [(x0, y0, z0), (x1, y0, z0), (x1, y1, z0), (x0, y1, z0), (x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1)]
     faces = [(0, 4, 7, 3), (1, 2, 6, 5), (0, 1, 5, 4), (3, 7, 6, 2), (0, 3, 2, 1), (4, 5, 6, 7)]
+    if skip is not None:
+        faces = [f for i, f in enumerate(faces) if i != skip]
+        specs = [s_ for i, s_ in enumerate(specs) if i != skip]
     used = list(dict.fromkeys(specs))
     mesh(name, used, v, faces, [used.index(s) for s in specs], lm=lm)
     if hit:
         solid(((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), (x1 - x0, y1 - y0, z1 - z0))
 
 
-def wall(axis, c0, c1, a0, a1, height, openings, lo, hi, reveal, cuts=(), lm=0.4, base=0.0):
+def wall_weather(a, y, openings):
+    """Old wash on an outside wall: blotches, damp foot, green under the sills, dirt at the eaves."""
+    base = jit(WW, 1 + 0.06 * noise(a * 0.9, y * 1.1, 3) + 0.03 * noise(a * 3.1, y * 3.3, 8))
+    foot = max(0.0, min(1.0, (1.25 + 0.45 * noise(a * 1.7, 0.5, 5) + 0.2 * noise(a * 6, y * 5, 6) - y) / 1.25))
+    base = stain(jit(base, 1 - 0.22 * foot), MOSSY, foot ** 1.3 * 0.9)
+    for o0, o1, v0, v1 in openings:
+        if v0 > 0.3 and v0 - 0.9 < y < v0:
+            d = min(abs(a - o0 - 0.04), abs(a - o1 + 0.04))
+            w = max(0.0, 1 - d / 0.2) + (0.35 if o0 < a < o1 else 0.0)
+            base = stain(base, (0.62, 0.66, 0.5), w * 0.75 * (1 - (v0 - y) / 0.9))
+    if y > EAVE - 0.35:
+        base = stain(base, (0.72, 0.7, 0.64), (y - EAVE + 0.35) / 0.35 * 0.7)
+    return base
+
+
+def skin(axis, plane, sign, a0, a1, y0, y1, openings):
+    """The outer face of a wall, cut fine enough to carry the weathering."""
+    cols = max(1, ceil((a1 - a0) / 0.3))
+    ys = [y0] + [v for v in (0.2, 0.4, 0.6, 0.8, 1.0, 1.2, 1.45, 1.75, 2.1, 2.5, 2.85, 3.05, 3.2) if y0 + 0.04 < v < y1 - 0.04] + [y1]
+    specs, index, verts, faces, fmat = [], {}, [], [], []
+    for i in range(cols):
+        s0, s1 = a0 + (a1 - a0) * i / cols, a0 + (a1 - a0) * (i + 1) / cols
+        for b0, b1 in zip(ys, ys[1:]):
+            spec = tinted("enamel", wall_weather((s0 + s1) / 2, (b0 + b1) / 2, openings), 0.035)
+            if spec not in index:
+                index[spec] = len(specs)
+                specs.append(spec)
+            n = len(verts)
+            corners = [(s0, b0), (s1, b0), (s1, b1), (s0, b1)]
+            pts = [(a, y, plane) if axis == "x" else (plane, y, a) for a, y in corners]
+            if newell(pts)[2 if axis == "x" else 0] * sign < 0:
+                pts = pts[::-1]
+            verts += pts
+            faces.append((n, n + 1, n + 2, n + 3))
+            fmat.append(index[spec])
+    mesh("Wall skin", specs, verts, faces, fmat)
+
+
+def wall(axis, c0, c1, a0, a1, height, openings, lo, hi, reveal, cuts=(), lm=0.4, base=0.0, outside=None):
     """A wall running along `axis`, filling c0..c1 across it. openings = (from, to, sill, head).
     lo/hi give the finish of the two faces as a function of the position along the wall."""
     marks = sorted({a0, a1, *cuts, *[o[0] for o in openings], *[o[1] for o in openings]})
@@ -857,17 +943,21 @@ def wall(axis, c0, c1, a0, a1, height, openings, lo, hi, reveal, cuts=(), lm=0.4
             if y1 - y0 < 1e-4:
                 continue
             fl, fh = lo(m), hi(m)
+            skip = None
+            if outside:
+                skip = {("x", "lo"): 4, ("x", "hi"): 5, ("z", "lo"): 0, ("z", "hi"): 1}[axis, outside]
+                skin(axis, c0 if outside == "lo" else c1, -1 if outside == "lo" else 1, s0, s1, y0, y1, openings)
             if axis == "x":
-                wallbox(s0, s1, y0, y1, c0, c1, (reveal, reveal, reveal, reveal, fl, fh), lm=lm)
+                wallbox(s0, s1, y0, y1, c0, c1, (reveal, reveal, reveal, reveal, fl, fh), lm=lm, skip=skip)
             else:
-                wallbox(c0, c1, y0, y1, s0, s1, (fl, fh, reveal, reveal, reveal, reveal), lm=lm)
+                wallbox(c0, c1, y0, y1, s0, s1, (fl, fh, reveal, reveal, reveal, reveal), lm=lm, skip=skip)
 
 
 def sash(x, z_out, z_in, y0, w, h, planks=0, curtain=False):
     """A sash window in an opening centred on x. z_out and z_in are the wall faces."""
     s = 1 if z_out > z_in else -1
     d = abs(z_out - z_in)
-    paint = ("enamel", (1.15, 1.16, 1.08))
+    paint = ("enamel", (1.12, 1.07, 0.9))
     with frame(x, y0, z_out, 0 if s > 0 else pi):
         # Local +Z points outside; the wall spans -d..0.
         zf = -0.17
@@ -877,9 +967,9 @@ def sash(x, z_out, z_in, y0, w, h, planks=0, curtain=False):
         box(paint, 0, 0.035, zf + 0.01, w - 0.12, 0.07, 0.13, 0.008, "Sash sill")
         for i, (ya, yb, zz) in enumerate([(0.07, h / 2 + 0.025, zf - 0.02), (h / 2 - 0.025, h - 0.06, zf + 0.02)]):
             for side in (-1, 1):
-                box(paint, side * (w / 2 - 0.083), (ya + yb) / 2, zz, 0.045, yb - ya, 0.036, 0.004, "Sash stile")
+                box(paint, side * (w / 2 - 0.083), (ya + yb) / 2, zz, 0.045, yb - ya, 0.036, 0, "Sash stile")
             for yy in (ya + 0.025, yb - 0.02):
-                box(paint, 0, yy, zz, w - 0.21, 0.045, 0.036, 0.004, "Sash rail")
+                box(paint, 0, yy, zz, w - 0.21, 0.045, 0.036, 0, "Sash rail")
             box(paint, 0, (ya + yb) / 2, zz, 0.018, yb - ya - 0.08, 0.026, 0, "Glazing bar")
             box(paint, 0, (ya + yb) / 2, zz, w - 0.21, 0.018, 0.024, 0, "Glazing bar")
             hw = w / 2 - 0.1
@@ -887,16 +977,16 @@ def sash(x, z_out, z_in, y0, w, h, planks=0, curtain=False):
                  [(0, 1, 2, 3)], uvs=[[(0, 0), (1, 0), (1, 1), (0, 1)]], cast=False)
         box(brass, 0, h / 2 + 0.035, zf - 0.035, 0.07, 0.018, 0.025, 0.004, "Sash catch")
         # Outer stone sill and lintel, inner window board.
-        prism_pts = [(-0.1, -0.1), (0.1, -0.1), (0.1, -0.045), (-0.02, 0.0), (-0.1, 0.0)]
+        prism_pts = [(-0.1, -0.1), (0.1, -0.1), (0.1, -0.04), (-0.02, 0.005), (-0.1, 0.005)]
         with frame(0, 0, 0, -pi / 2):
             prism(dressed, prism_pts, -w / 2 - 0.1, w / 2 + 0.1, "Sill", 0.008)
         box(dressed, 0, h + 0.11, -0.02, w + 0.3, 0.22, 0.1, 0.015, "Lintel")
-        box(("oak", (1.1, 1.05, 1.0)), 0, -0.016, -d / 2 - 0.16, w + 0.12, 0.032, d - 0.24 + 0.1, 0.008, "Window board")
+        box(("oak", (1.1, 1.05, 1.0)), 0, -0.011, -d / 2 - 0.16, w + 0.12, 0.032, d - 0.24 + 0.1, 0.008, "Window board")
         solid((0, h / 2, zf), (w, h, 0.08))
         for j in range(planks):
             yy = 0.14 + j * (h - 0.24) / max(1, planks - 1)
             tilt = u(-0.09, 0.09)
-            t = tuple(v * u(0.85, 1.15) for v in (1.15, 1.05, 0.9))
+            t = jit((1.15, 1.05, 0.9), u(0.85, 1.15))
             box(tinted("barnwood", t), u(-0.04, 0.04), yy, -d - 0.02 - (j % 2) * 0.012, w + u(0.18, 0.34), u(0.13, 0.18), 0.028, 0.004, "Barricade plank",
                 rot=Matrix.Rotation(tilt, 3, "Z"))
             for side in (-1, 1):
@@ -935,11 +1025,11 @@ def doorframe(axis, c0, c1, a0, a1, head=2.15, spec=("enamel", (0.75, 0.72, 0.6)
         for s in (-1, 1):
             box(spec, s * (hw - 0.022), head / 2, 0, 0.044, head, d + 0.01, 0.004, "Door lining")
             for f in (-1, 1):
-                box(spec, s * (hw + 0.03), head / 2 + 0.02, f * (d / 2 + 0.01), 0.085, head + 0.04, 0.024, 0.006, "Architrave")
+                box(spec, s * (hw + 0.03), head / 2 + 0.02, f * (d / 2 + 0.01), 0.085, head + 0.04, 0.024, 0, "Architrave")
             box(spec, s * (hw - 0.052), head / 2, 0.0, 0.014, head - 0.05, 0.035, 0, "Door stop")
         box(spec, 0, head - 0.022, 0, 2 * hw - 0.088, 0.044, d + 0.01, 0.004, "Door head")
         for f in (-1, 1):
-            box(spec, 0, head + 0.045, f * (d / 2 + 0.01), 2 * hw + 0.145, 0.09, 0.026, 0.006, "Architrave")
+            box(spec, 0, head + 0.045, f * (d / 2 + 0.01), 2 * hw + 0.145, 0.09, 0.026, 0, "Architrave")
         box(("oak", (0.9, 0.85, 0.8)), 0, 0.006, 0, 2 * hw - 0.09, 0.012, d + 0.02, 0.004, "Threshold")
 
 
@@ -948,7 +1038,7 @@ def leaf(hinge, yaw, spec=("enamel", (0.35, 0.55, 0.5)), w=1.02, h=2.08):
     with frame(*hinge, yaw):
         n = 6
         for i in range(n):
-            t = tuple(v * u(0.9, 1.08) for v in spec[1])
+            t = jit(spec[1], u(0.9, 1.08))
             box(tinted(spec[0], t), (i + 0.5) * w / n, h / 2 + 0.012, 0, w / n - 0.006, h, 0.038, 0.005, "Door board")
         for y in (0.22, 1.02, 1.86):
             box(spec, w / 2, y, 0.03, w - 0.04, 0.13, 0.024, 0.006, "Ledge")
@@ -960,7 +1050,7 @@ def leaf(hinge, yaw, spec=("enamel", (0.35, 0.55, 0.5)), w=1.02, h=2.08):
             beam((0.08, ya, 0.029), (w - 0.08, yb, 0.029), 0.1, 0.02, spec, "Brace", 0.004)
         for f in (-1, 1):
             roundbar((w - 0.09, 1.05, f * 0.018), (w - 0.09, 1.05, f * 0.075), 0.011, brass, n=8, label="Spindle")
-            lathe("Door knob", brass, (w - 0.09, 1.05, f * 0.06), (w - 0.09, 1.05, f * 0.105), [(0, 0.012), (0.35, 0.03), (0.75, 0.03), (1, 0.008)], 10)
+            lathe("Door knob", brass, (w - 0.09, 1.05, f * 0.06), (w - 0.09, 1.05, f * 0.105), [(0, 0.012), (0.35, 0.03), (0.75, 0.03), (1, 0.008)], 7)
         solid((w / 2, h / 2, 0), (w, h, 0.06))
 
 
@@ -974,7 +1064,7 @@ def lampmark(p, power, reach, tint, glow_=0.6, down=0.2):
     ob["lamp"] = (power, reach, *tint, glow_, down)
 
 
-def rubble(axis, face, sign, a0, a1, y0, y1, holes_, per_m2=3.2):
+def rubble(axis, face, sign, a0, a1, y0, y1, holes_, per_m2=2.4):
     """Whitewashed stones standing proud of the render."""
     count = int((a1 - a0) * (y1 - y0) * per_m2)
     placed = []
@@ -1001,10 +1091,8 @@ def rubble(axis, face, sign, a0, a1, y0, y1, holes_, per_m2=3.2):
             else:
                 verts.append((face + sign * off, y + py, a - px * sign))
         faces = [(i, (i + 1) % n, (i + 1) % n + n, i + n) for i in range(n)] + [tuple(range(n, 2 * n))]
-        t = tuple(v * u(0.93, 1.06) for v in WW)
-        if y < 0.7:
-            t = mix(t, (0.9, 1.1, 0.75), u(0.2, 0.6))
-        mesh("Rubble stone", tinted("enamel", t), verts, faces, sm=0.9)
+        t = jit(wall_weather(a, y, holes_), u(0.95, 1.05))
+        mesh("Rubble stone", tinted("enamel", t, 0.035), verts, faces, sm=0.9)
 
 
 # ---------------------------------------------------------------- keeper's cottage
@@ -1036,7 +1124,7 @@ def floorboards(x0, x1, z0, z1):
     for i in range(n):
         cuts = [x0, x0 + (x1 - x0) * u(0.25, 0.75), x1]
         for a, b in zip(cuts, cuts[1:]):
-            t = tuple(v * u(0.78, 1.12) for v in (1.05, 1.0, 0.92))
+            t = jit((1.05, 1.0, 0.92), u(0.78, 1.12))
             box(tinted("barnwood", t), (a + b) / 2, -0.02, z0 + (i + 0.5) * bw, b - a - 0.004, 0.04, bw - 0.005, 0, "Floorboard", 0.3)
 
 
@@ -1049,7 +1137,7 @@ def flags(x0, x1, z0, z1, size=0.55):
             w = u(0.42, 0.8)
             if x1 - x - w < 0.25:
                 w = x1 - x
-            t = tuple(v * u(0.8, 1.18) for v in (1.05, 1.02, 0.98))
+            t = jit((1.05, 1.02, 0.98), u(0.8, 1.18))
             box(tinted("slab", t), x + w / 2, -0.02 - u(0, 0.004), z0 + (j + 0.5) * dz, w - 0.012, 0.04, dz - 0.012, 0, "Flagstone", 0.35)
             x += w
 
@@ -1067,9 +1155,9 @@ def skirting(x0, x1, z0, z1, gaps, spec=woodw):
                 continue
             m, ln = (s0 + s1) / 2, s1 - s0
             if side in "ns":
-                box(spec, m, 0.07, fixed + inward * 0.01, ln, 0.14, 0.02, 0.005, "Skirting")
+                box(spec, m, 0.07, fixed + inward * 0.01, ln, 0.14, 0.02, 0, "Skirting")
             else:
-                box(spec, fixed + inward * 0.01, 0.07, m, 0.02, 0.14, ln, 0.005, "Skirting")
+                box(spec, fixed + inward * 0.01, 0.07, m, 0.02, 0.14, ln, 0, "Skirting")
 
 
 def boarding(side, fixed, a0, a1, top=1.05):
@@ -1080,9 +1168,9 @@ def boarding(side, fixed, a0, a1, top=1.05):
         w = min(0.11, a1 - a)
         c = fixed + inward * 0.009
         if side in "ns":
-            box(dado, a + w / 2, 0.14 + (top - 0.14) / 2, c, w - 0.005, top - 0.14, 0.018, 0.004, "Dado board")
+            box(dado, a + w / 2, 0.14 + (top - 0.14) / 2, c, w - 0.005, top - 0.14, 0.018, 0, "Dado board")
         else:
-            box(dado, c, 0.14 + (top - 0.14) / 2, a + w / 2, 0.018, top - 0.14, w - 0.005, 0.004, "Dado board")
+            box(dado, c, 0.14 + (top - 0.14) / 2, a + w / 2, 0.018, top - 0.14, w - 0.005, 0, "Dado board")
         a += w
     c = fixed + inward * 0.018
     if side in "ns":
@@ -1098,10 +1186,10 @@ BACK_OPEN = [(-4.8, -3.8, 0.9, 2.1), (-0.9, 0.1, 0.9, 2.1), (2.1, 3.0, 1.0, 2.0)
 def cottage():
     section("Cottage")
     out = lambda a: whitewash
-    wall("x", -3.75, -3.25, -6.5, 6.5, EAVE, FRONT_OPEN, out, room_front, cream, cuts=(-6.0, -1.675, 0.275, 6.0))
-    wall("x", 3.25, 3.75, -6.5, 6.5, EAVE, BACK_OPEN, room_back, out, limew, cuts=(-6.0, -2.525, 1.675, 6.0))
-    wall("z", -6.5, -6.0, -3.25, 3.25, EAVE, [], out, lambda z: ochre if z < 0.42 else bluewash, limew, cuts=(0.425,))
-    wall("z", 6.0, 6.5, -3.25, 3.25, EAVE, [], lambda z: cream if z < 0.42 else limew, out, limew, cuts=(0.425,))
+    wall("x", -3.75, -3.25, -6.5, 6.5, EAVE, FRONT_OPEN, out, room_front, cream, cuts=(-6.0, -1.675, 0.275, 6.0), outside="lo")
+    wall("x", 3.25, 3.75, -6.5, 6.5, EAVE, BACK_OPEN, room_back, out, limew, cuts=(-6.0, -2.525, 1.675, 6.0), outside="hi")
+    wall("z", -6.5, -6.0, -3.25, 3.25, EAVE, [], out, lambda z: ochre if z < 0.42 else bluewash, limew, cuts=(0.425,), outside="lo")
+    wall("z", 6.0, 6.5, -3.25, 3.25, EAVE, [], lambda z: cream if z < 0.42 else limew, out, limew, cuts=(0.425,), outside="hi")
     # Partitions.
     wall("z", -1.75, -1.6, -3.25, 0.35, CEIL, [(-1.5, -0.36, 0, 2.15)], lambda z: ochre, lambda z: sage, woodw)
     wall("z", 0.2, 0.35, -3.25, 0.35, CEIL, [(-2.1, -0.96, 0, 2.15)], lambda z: sage, lambda z: cream, woodw)
@@ -1166,8 +1254,8 @@ def cottage():
             for j in range(11):
                 long = j % 2 == 0
                 lx, lz = (0.58, 0.32) if long else (0.32, 0.58)
-                t = tuple(v * u(0.85, 1.12) for v in (1.15, 1.14, 1.08))
-                box(tinted("ivory", t), sx * (6.535 - lx / 2), 0.355 + j * 0.29 + 0.0, sz * (3.785 - lz / 2), lx, 0.275, lz, 0.016, "Quoin")
+                t = stain(jit(BUFF, u(0.93, 1.07)), MOSSY, 0.7 - j * 0.23 + u(-0.08, 0.08))
+                box(tinted("ivory", t, 0.035), sx * (6.535 - lx / 2), 0.355 + j * 0.29 + 0.0, sz * (3.785 - lz / 2), lx, 0.275, lz, 0.016, "Quoin")
     rubble("x", -3.75, -1, -6.0, 6.0, 0.35, EAVE - 0.1, FRONT_OPEN + [(-1.9, 0.3, 0, 3.2)])
     rubble("x", 3.75, 1, -6.0, 6.0, 0.35, EAVE - 0.1, BACK_OPEN)
     rubble("z", -6.5, -1, -3.3, 3.3, 0.35, EAVE, [])
@@ -1176,16 +1264,16 @@ def cottage():
     for s in (-1, 1):
         with frame(0, 0, 0, s * pi / 2):
             prism(whitewash, [(-3.75, EAVE), (3.75, EAVE), (0, RIDGE)], 6.0, 6.5, "Gable")
-            paint = ("enamel", (1.1, 1.12, 1.05))
+            paint = ("enamel", (1.08, 1.03, 0.87))
             for x in (-1.15, 1.15) if s > 0 else (-1.15,):
                 box(dark, x, 4.35, 6.504, 0.56, 0.72, 0.008, 0, "Attic glass")
                 for dx, dy, w_, h_ in [(-0.31, 0, 0.07, 0.8), (0.31, 0, 0.07, 0.8), (0, 0.39, 0.55, 0.07), (0, -0.39, 0.55, 0.07), (0, 0, 0.025, 0.72), (0, 0, 0.55, 0.025)]:
-                    box(paint, x + dx, 4.35 + dy, 6.525, w_, h_, 0.045, 0.006, "Attic frame")
+                    box(paint, x + dx, 4.35 + dy, 6.525, w_, h_, 0.045, 0, "Attic frame")
                 box(dressed, x, 3.9, 6.54, 0.86, 0.08, 0.14, 0.012, "Attic sill")
                 box(dressed, x, 4.85, 6.52, 0.86, 0.14, 0.07, 0.012, "Attic lintel")
                 mesh("Attic pane", pane, [(x - 0.28, 3.98, 6.515), (x + 0.28, 3.98, 6.515), (x + 0.28, 4.72, 6.515), (x - 0.28, 4.72, 6.515)], [(0, 1, 2, 3)], uvs=[[(0, 0), (1, 0), (1, 1), (0, 1)]], cast=False)
     # Porch: two posts, a bench of stone and a little slated hood.
-    post = ("enamel", (1.1, 1.12, 1.05))
+    post = ("enamel", (1.08, 1.03, 0.87))
     for s in (-1, 1):
         x = -0.79 + s * 0.82
         box(dressed, x, 0.1, -4.62, 0.24, 0.2, 0.24, 0.025, "Post stone")
@@ -1203,11 +1291,14 @@ def cottage():
             for j in range(5):
                 f = (j + 0.5) / 5
                 for i in range(4):
-                    t = tuple(v * u(0.8, 1.15) for v in (0.78, 0.95, 1.3))
+                    t = jit(SLATE, u(0.85, 1.12))
                     box(tinted("slab", t), s * (1.0 - f * 1.0), 2.57 + f * 0.58 + 0.045, -3.86 - i * 0.24 - (j % 2) * 0.02, 0.25, 0.022, 0.232, 0, "Porch slate",
                         rot=Matrix.Rotation(-s * (a - 0.05), 3, "Z"))
             beam((s * 0.98, 2.55, -4.73), (0, 3.14, -4.73), 0.035, 0.11, post, "Barge board")
         roundbar((0, 3.155, -4.75), (0, 3.155, -3.75), 0.045, ("steel", (0.4, 0.42, 0.45)), n=8, label="Lead ridge")
+
+
+SLATE = (0.64, 0.8, 0.84)
 
 
 def slates(x0, x1, ze, ye, zr, yr, seed, moss=True, gauge=0.27):
@@ -1218,7 +1309,7 @@ def slates(x0, x1, ze, ye, zr, yr, seed, moss=True, gauge=0.27):
     nrm = Vector((0, abs(zr - ze) / length, (yr - ye) / length * (1 if ze > zr else -1)))
     n = int(length / gauge)
     gauge = length / n
-    specs = [tinted("slab", tuple(v * f for v in (0.72, 0.9, 1.25))) for f in (0.72, 0.88, 1.0, 1.15, 1.32)]
+    specs = [tinted("slab", jit(SLATE, f)) for f in (0.82, 0.92, 1.0, 1.08, 1.18)]
     verts, faces, fmat = [], [], []
     start = Vector((0, ye, ze))
     flip = ze < zr
@@ -1273,11 +1364,11 @@ def slates(x0, x1, ze, ye, zr, yr, seed, moss=True, gauge=0.27):
             fs = [(i, (i + 1) % m_, m_) for i in range(m_)]
             if newell([pts[i] for i in fs[0]]).dot(nrm) < 0:
                 fs = [t_[::-1] for t_ in fs]
-            mesh("Moss", ("soil", tuple(q(v * rr.uniform(0.8, 1.2), 0.15) for v in (0.9, 1.7, 0.6))), pts, fs, sm=1.4)
+            mesh("Moss", tinted("soil", jit((0.78, 1.02, 1.12), rr.uniform(0.75, 1.15)), 0.1), pts, fs, sm=1.4)
 
 
 def chimney(x):
-    stone = lambda: tinted("enamel", tuple(v * u(0.88, 1.04) for v in WW))
+    stone = lambda: tinted("enamel", jit(WW, u(0.88, 1.04)))
     for j in range(13):
         y = RIDGE - 1.25 + j * 0.19
         for dz, w_ in ((-0.34 + (j % 2) * 0.1, 0.52 + (j % 2) * 0.2), (0.26 + (j % 2) * 0.1, 0.68 - (j % 2) * 0.2)):
@@ -1330,9 +1421,9 @@ def cottage_roof():
     for s, seed in ((-1, 11), (1, 29)):
         slates(-6.72, 6.72, s * ze, ye, 0, RIDGE + 0.05, seed)
         gutter(s * (ze + 0.05), ye - 0.02, -6.7, 6.7, s)
-        box(("enamel", (0.8, 0.83, 0.78)), 0, ye - 0.06, s * (ze - 0.04), 13.3, 0.14, 0.03, 0, "Fascia")
+        box(("enamel", (0.8, 0.77, 0.65)), 0, ye - 0.06, s * (ze - 0.04), 13.3, 0.14, 0.03, 0, "Fascia")
         for x in (-6.72, 6.72):
-            beam((x, ye - 0.05, s * ze), (x, RIDGE, 0.0), 0.045, 0.17, ("enamel", (0.9, 0.93, 0.86)), "Barge board")
+            beam((x, ye - 0.05, s * ze), (x, RIDGE, 0.0), 0.045, 0.17, ("enamel", (0.9, 0.86, 0.73)), "Barge board")
     x = -6.72
     while x < 6.7:
         w = min(0.45, 6.72 - x)
@@ -1351,8 +1442,8 @@ def cottage_roof():
             back = -3.75 + (top - EAVE) / tan
             for s in (-1, 1):
                 pts = [(s * 0.58, y0 - 0.05, zf), (s * 0.58, top, zf), (s * 0.58, top, back + 0.05)]
-                mesh("Dormer cheek", ("slab", (0.8, 1.0, 1.35)), pts, [(0, 1, 2) if newell(pts)[0] * s > 0 else (2, 1, 0)])
-            paint = ("enamel", (1.1, 1.12, 1.05))
+                mesh("Dormer cheek", ("slab", SLATE), pts, [(0, 1, 2) if newell(pts)[0] * s > 0 else (2, 1, 0)])
+            paint = ("enamel", (1.08, 1.03, 0.87))
             box(dark, 0, y0 + 0.4, zf + 0.04, 1.1, 0.8, 0.04, 0, "Dormer dark")
             for dx, dy, w_, h_ in [(-0.53, 0.4, 0.12, 0.84), (0.53, 0.4, 0.12, 0.84), (0, 0.79, 0.96, 0.09), (0, 0.05, 0.96, 0.1), (0, 0.42, 0.035, 0.66), (0, 0.42, 0.96, 0.035)]:
                 box(paint, dx, y0 + dy, zf - 0.01, w_, h_, 0.07, 0.008, "Dormer frame")
@@ -1372,7 +1463,7 @@ def cottage_roof():
                     z = zf - 0.14
                     while z < zb:
                         d = min(0.3, zb - z)
-                        t = tuple(v * u(0.8, 1.15) for v in (0.72, 0.9, 1.25))
+                        t = jit(SLATE, u(0.85, 1.12))
                         box(tinted("slab", t), s * (0.72 - f * 0.72), yy + 0.04, z + d / 2 + (j % 2) * 0.03, 0.22, 0.022, d - 0.008, 0, "Dormer slate",
                             rot=Matrix.Rotation(-s * (a - 0.05), 3, "Z"))
                         z += d
@@ -1406,22 +1497,22 @@ def turned(spec, profile, at, sides=14, name="Turned", sm=0.7):
 def mug(x, y, z, turn=0.0, spec=crockery, fallen=False):
     rot = Matrix.Rotation(pi / 2, 3, "Z") if fallen else None
     at = (x, y + (0.042 if fallen else 0), z)
-    revolve([(0.0, 0.004), (0.037, 0.0), (0.042, 0.006), (0.042, 0.092), (0.038, 0.094), (0.035, 0.09), (0.035, 0.012), (0.0, 0.012)], 14, spec, "Enamel mug", at=at, rot=rot)
-    revolve([(0.0425, 0.085), (0.0435, 0.09), (0.041, 0.096), (0.036, 0.093)], 14, bluerim, "Mug rim", at=at, rot=rot)
+    revolve([(0.0, 0.004), (0.037, 0.0), (0.042, 0.006), (0.042, 0.092), (0.038, 0.094), (0.035, 0.09), (0.035, 0.012), (0.0, 0.012)], 10, spec, "Enamel mug", at=at, rot=rot)
+    revolve([(0.0425, 0.085), (0.0435, 0.09), (0.041, 0.096), (0.036, 0.093)], 10, bluerim, "Mug rim", at=at, rot=rot)
     if not fallen:
         with frame(x, y, z, turn):
-            sweep("Mug handle", spec, [(0.038, 0.078, 0), (0.068, 0.072, 0), (0.07, 0.04, 0), (0.038, 0.022, 0)], 0.007, 6, up=(0, 0, 1))
+            sweep("Mug handle", spec, [(0.038, 0.078, 0), (0.068, 0.072, 0), (0.07, 0.04, 0), (0.038, 0.022, 0)], 0.007, 4, up=(0, 0, 1))
 
 
 def tin(x, y, z, r_=0.037, h=0.11, col=(1.1, 0.22, 0.14), open_=False, lying=None):
     paper_ = ("enamel", col)
     if lying is not None:
         with frame(x, y + r_, z, lying):
-            roundbar((-h / 2, 0, 0), (h / 2, 0, 0), r_, tinmetal, n=12, label="Tin")
-            roundbar((-h * 0.36, 0, 0), (h * 0.36, 0, 0), r_ + 0.0012, paper_, n=12, label="Tin label")
+            roundbar((-h / 2, 0, 0), (h / 2, 0, 0), r_, tinmetal, n=9, label="Tin")
+            roundbar((-h * 0.36, 0, 0), (h * 0.36, 0, 0), r_ + 0.0012, paper_, n=9, label="Tin label")
         return
-    revolve([(0.0, 0), (r_ - 0.002, 0), (r_, 0.004), (r_, h - 0.004), (r_ - 0.002, h), (r_ - 0.005, h), (r_ - 0.006, h - (0.05 if open_ else 0.004)), (0.0, h - (0.05 if open_ else 0.004))], 12, tinmetal, "Tin", at=(x, y, z))
-    revolve([(r_ + 0.0012, 0.018), (r_ + 0.0012, h - 0.018)], 12, paper_, "Tin label", at=(x, y, z))
+    revolve([(0.0, 0), (r_, 0), (r_, h), (r_ - 0.005, h), (r_ - 0.006, h - (0.05 if open_ else 0.004)), (0.0, h - (0.05 if open_ else 0.004))], 9, tinmetal, "Tin", at=(x, y, z))
+    revolve([(r_ + 0.0012, 0.018), (r_ + 0.0012, h - 0.018)], 9, paper_, "Tin label", at=(x, y, z))
     if open_:
         with frame(x, y + h, z, u(0, tau)):
             box(tinmetal, r_ * 0.6, 0.028, 0, 0.004, 0.066, 0.055, 0, "Peeled lid", rot=Matrix.Rotation(-0.5, 3, "Z"))
@@ -1430,8 +1521,8 @@ def tin(x, y, z, r_=0.037, h=0.11, col=(1.1, 0.22, 0.14), open_=False, lying=Non
 def plate(x, y, z, r_=0.12, tilt=0.0, yaw=0.0):
     """A plate. tilt = pi/2 stands it on edge facing +Z."""
     rot = Matrix.Rotation(yaw, 3, "Y") @ Matrix.Rotation(tilt, 3, "X")
-    revolve([(0.0, 0.004), (r_ * 0.6, 0.0), (r_ * 0.68, 0.006), (r_, 0.022), (r_ - 0.006, 0.027), (r_ * 0.66, 0.012), (0.0, 0.01)], 20, crockery, "Plate", at=(x, y, z), rot=rot)
-    revolve([(r_ * 0.86, 0.0205), (r_ * 0.78, 0.0168)], 20, bluerim, "Plate band", at=(x, y, z), rot=rot)
+    revolve([(0.0, 0.004), (r_ * 0.6, 0.0), (r_ * 0.68, 0.006), (r_, 0.022), (r_ - 0.006, 0.027), (r_ * 0.66, 0.012), (0.0, 0.01)], 14, crockery, "Plate", at=(x, y, z), rot=rot)
+    revolve([(r_ * 0.86, 0.0205), (r_ * 0.78, 0.0168)], 14, bluerim, "Plate band", at=(x, y, z), rot=rot)
 
 
 def bottle(x, y, z, h=0.28, col=(0.12, 0.32, 0.18)):
@@ -1440,7 +1531,7 @@ def bottle(x, y, z, h=0.28, col=(0.12, 0.32, 0.18)):
 
 def candle(x, y, z, h=0.1, lit=False, holder=True):
     if holder:
-        turned(brasswork, [(0.0, 0.006), (0.055, 0.0), (0.066, 0.012), (0.06, 0.016), (0.02, 0.01), (0.017, 0.035), (0.022, 0.04), (0.019, 0.042), (0.0, 0.04)], (x, y, z), 12, "Candle holder")
+        turned(brasswork, [(0.0, 0.006), (0.055, 0.0), (0.066, 0.012), (0.06, 0.016), (0.02, 0.01), (0.017, 0.035), (0.022, 0.04), (0.019, 0.042), (0.0, 0.04)], (x, y, z), 9, "Candle holder")
         sweep("Holder loop", brasswork, [(x + 0.055, y + 0.012, z), (x + 0.09, y + 0.03, z), (x + 0.06, y + 0.045, z), (x + 0.045, y + 0.014, z)], 0.005, 5, up=(0, 0, 1))
         y += 0.04
     turned(wax, [(0.0, 0), (0.019, 0), (0.018, h * 0.85), (0.02, h * 0.93), (0.016, h), (0.009, h - 0.006), (0.0, h - 0.008)], (x, y, z), 10, "Candle")
@@ -1609,8 +1700,8 @@ def cooking_range():
     box(black_, 0, 0.1, 0.33, 1.24, 0.06, 0.52, 0.01, "Range base")
     box(black_, 0, 0.855, 0.34, 1.38, 0.05, 0.66, 0.01, "Hob plate")
     for x, r_ in ((-0.4, 0.14), (0.02, 0.12), (0.42, 0.13)):
-        for rr_ in (r_, r_ * 0.68, r_ * 0.36):
-            sweep("Hotplate ring", ("steel", (0.3, 0.3, 0.32)), circle_at(x, 0.884, 0.34, rr_, 24), 0.007, 4, caps=(False, False))
+        for rr_ in (r_, r_ * 0.55):
+            sweep("Hotplate ring", ("steel", (0.3, 0.3, 0.32)), circle_at(x, 0.884, 0.34, rr_, 16), 0.007, 4, caps=(False, False))
         box(black_, x, 0.887, 0.34, 0.07, 0.012, 0.014, 0.003, "Lifter slot")
     for x in (-0.42, 0.42):
         box(black_, x, 0.47, 0.622, 0.42, 0.5, 0.022, 0.014, "Oven door")
@@ -1679,7 +1770,7 @@ def sink():
             box(tinted("brick", (1.0, 0.95, 0.9)), s * 0.36, 0.045 + j * 0.082, 0.25, 0.13, 0.078, 0.44, 0.006, "Pier brick")
     white_ = crockery
     for x, z, w, d in [(0, 0.035, 0.92, 0.06), (0, 0.47, 0.92, 0.06), (-0.43, 0.25, 0.06, 0.38), (0.43, 0.25, 0.06, 0.38)]:
-        rounded("Belfast sink", white_, (x, 0.785, z), (w, 0.25, d), 0.025, 3)
+        rounded("Belfast sink", white_, (x, 0.785, z), (w, 0.25, d), 0.025, 1)
     box(("enamel", (1.3, 1.28, 1.15)), 0, 0.68, 0.25, 0.82, 0.04, 0.4, 0, "Sink floor")
     roundbar((0.1, 0.7, 0.25), (0.1, 0.705, 0.25), 0.03, tinmetal, n=10, label="Waste")
     lathe("Waste pipe", ("steel", (0.55, 0.6, 0.55)), (0.1, 0.66, 0.25), (0.1, 0.05, 0.25), [(0, 0.025), (1, 0.025)], 10)
@@ -1701,7 +1792,7 @@ def sink():
 def wall_clock(r_=0.19):
     """Facing +Z, back at z = 0."""
     roundbar((0, 0, 0), (0, 0, 0.07), r_, darkoak, n=28, label="Clock case")
-    sweep("Bezel", brasswork, [(r_ * 0.86 * sin(tau * i / 28), r_ * 0.86 * cos(tau * i / 28), 0.072) for i in range(29)], r_ * 0.07, 8, caps=(False, False), up=(0, 0, 1))
+    sweep("Bezel", brasswork, [(r_ * 0.86 * sin(tau * i / 28), r_ * 0.86 * cos(tau * i / 28), 0.072) for i in range(29)][::2] + [(0, r_ * 0.86, 0.072)], r_ * 0.07, 5, caps=(False, False), up=(0, 0, 1))
     roundbar((0, 0, 0.069), (0, 0, 0.072), r_ * 0.83, paperw, n=28, label="Clock face")
     for i in range(12):
         a = i * tau / 12
@@ -1903,14 +1994,14 @@ def shelf_unit(w, ys, depth=0.2):
 
 
 def jar(x, y, z, r_=0.055, h=0.15, fill=(0.8, 0.3, 0.1)):
-    turned(("enamel", fill), [(0.0, 0.003), (r_ * 0.93, 0.003), (r_ * 0.93, h * 0.62), (0.0, h * 0.62)], (x, y, z), 12, "Preserve")
-    o = turned(pane, [(0.0, 0), (r_, 0), (r_, h * 0.82), (r_ * 0.78, h * 0.93), (r_ * 0.78, h)], (x, y, z), 12, "Jar")
+    turned(("enamel", fill), [(0.0, 0.003), (r_ * 0.93, 0.003), (r_ * 0.93, h * 0.62), (0.0, h * 0.62)], (x, y, z), 9, "Preserve")
+    o = turned(pane, [(0.0, 0), (r_, 0), (r_, h * 0.82), (r_ * 0.78, h * 0.93), (r_ * 0.78, h)], (x, y, z), 9, "Jar")
     o["cast"] = False
-    turned(tinmetal, [(r_ * 0.82, h - 0.006), (r_ * 0.82, h + 0.018), (0.0, h + 0.022)], (x, y, z), 12, "Jar lid")
+    turned(tinmetal, [(r_ * 0.82, h - 0.006), (r_ * 0.82, h + 0.018), (0.0, h + 0.022)], (x, y, z), 9, "Jar lid")
 
 
 def bucket(x, y, z, spec=tinmetal):
-    turned(spec, [(0.0, 0.012), (0.11, 0.0), (0.114, 0.012), (0.145, 0.27), (0.152, 0.278), (0.144, 0.284), (0.137, 0.27), (0.108, 0.022), (0.0, 0.022)], (x, y, z), 18, "Bucket")
+    turned(spec, [(0.0, 0.012), (0.11, 0.0), (0.114, 0.012), (0.145, 0.27), (0.152, 0.278), (0.144, 0.284), (0.137, 0.27), (0.108, 0.022), (0.0, 0.022)], (x, y, z), 12, "Bucket")
     sweep("Bucket bail", castiron, [(x - 0.147, y + 0.26, z), (x - 0.1, y + 0.32, z + 0.09), (x, y + 0.33, z + 0.13), (x + 0.1, y + 0.32, z + 0.09), (x + 0.147, y + 0.26, z)], 0.005, 5)
 
 
@@ -1941,7 +2032,7 @@ def cottage_rooms():
     tin(2.84, 0.714, -1.46, col=(0.2, 0.45, 0.25), open_=True)
     roundbar((2.36, 0.729, -1.34), (2.5, 0.729, -1.3), 0.006, tinmetal, n=6, label="Spoon")
     turned(tinmetal, [(0.0, 0), (0.014, 0.003), (0.022, 0.012), (0.016, 0.009), (0.0, 0.006)], (2.51, 0.722, -1.297), 10, "Spoon bowl")
-    fallen_chair(3.55, -1.75, 2.0)
+    fallen_chair(3.92, -2.15, 2.0)
     for x, z in ((1.0, 0.18), (1.11, 0.2), (1.05, 0.08)):
         tin(x, 0, z, 0.05, 0.14, (u(0.2, 1.1), 0.35, 0.2))
     tin(1.25, 0, -0.1, 0.05, 0.14, (0.15, 0.25, 0.65), lying=1.1)
@@ -1977,8 +2068,8 @@ def cottage_rooms():
             candle(0.7, 0, 0.04, 0.02, holder=False)
             box(darkoak, 0.3, 0.11, -0.03, 0.17, 0.22, 0.018, 0.006, "Photo frame", rot=Matrix.Rotation(-0.12, 3, "X"))
             box(paperw, 0.3, 0.11, -0.018, 0.13, 0.18, 0.004, 0, "Photograph", rot=Matrix.Rotation(-0.12, 3, "X"))
-    mattress(-4.45, -0.55, 0.06)
-    with frame(-3.25, 0, -0.35, -0.3):
+    mattress(-4.45, -0.78, 0.06)
+    with frame(-3.12, 0, -0.95, -0.3):
         for i in range(5):
             box(pine, -0.16 + i * 0.08, 0.3, 0, 0.074, 0.02, 0.34, 0.004, "Crate slat")
             for s in (-1, 1):
@@ -1990,9 +2081,9 @@ def cottage_rooms():
         candle(-0.08, 0.31, 0.03, 0.055, True)
         tin(0.09, 0.31, -0.07, open_=True)
         mug(0.08, 0.31, 0.09, 0.3)
-    lampmark((-3.33, 0.5, -0.34), 1.6, 3.8, (1.0, 0.5, 0.18), 0.6, 0.1)
+    lampmark((-3.2, 0.5, -0.94), 1.6, 3.8, (1.0, 0.5, 0.18), 0.6, 0.1)
     for i in range(7):
-        x, z = u(-3.9, -2.9), u(-1.3, -0.6)
+        x, z = u(-3.4, -2.6), u(-1.9, -1.3)
         tin(x, 0, z, 0.037, 0.11, (u(0.2, 1.2), u(0.2, 0.6), 0.2), lying=u(0, tau)) if i % 2 else tin(x, 0, z, open_=True)
     for i in range(3):
         box(paperw, u(-3.6, -2.4), 0.004 + i * 0.002, u(-2.6, -1.6), 0.4, 0.002, 0.3, 0, "Newspaper", rot=Matrix.Rotation(u(0, 3), 3, "Y"))
@@ -2046,7 +2137,7 @@ def cottage_rooms():
         turned(crockery, [(0.0, 0), (0.055, 0.004), (0.085, 0.07), (0.07, 0.16), (0.045, 0.2), (0.062, 0.25), (0.052, 0.25), (0.04, 0.205), (0.0, 0.2)], (0.22, 0.758, 0.22), 16, "Ewer")
         solid((0, 0.4, 0.24), (0.68, 0.8, 0.46))
     # A case half packed and left.
-    with frame(-3.35, 0, 1.25, 0.7):
+    with frame(-2.95, 0, 1.15, pi / 2 + 0.15):
         box(leather, 0, 0.075, 0, 0.62, 0.15, 0.4, 0.02, "Suitcase")
         box(leather, 0, 0.27, -0.235, 0.62, 0.39, 0.05, 0.015, "Case lid", rot=Matrix.Rotation(-0.22, 3, "X"))
         cloth_sheet(wool, -0.28, 0.14, -0.18, 0.16, 0.175, 0.045, 0.02, 8, 6, "Folded jumper", 2)
@@ -2135,6 +2226,624 @@ def cottage_rooms():
         sweep("Mop strand", rope if False else linen, [(1.835, 0.1, 2.95), (1.86 + 0.05 * sin(a), 0.05, 2.95 + 0.05 * cos(a)), (1.87 + 0.09 * sin(a), 0.008, 2.95 + 0.09 * cos(a))], 0.008, 4)
 
 
+# ---------------------------------------------------------------- engine house and fog signal
+
+E_WALL = 3.6
+E_PITCH = 27 * pi / 180
+E_RIDGE = E_WALL + 3.5 * sin(E_PITCH) / cos(E_PITCH)
+E_WIN = (-2.6, 0.0, 2.6)
+E_SILL, E_SPRING, E_R = 1.15, 2.55, 0.5
+
+machine = ("enamel", (0.17, 0.4, 0.3))
+machine_dk = ("enamel", (0.1, 0.2, 0.16))
+signal_red = ("enamel", (0.75, 0.13, 0.08))
+hornblack = ("enamel", (0.07, 0.075, 0.08))
+steelgrey = ("steel", (0.62, 0.66, 0.72))
+redbrick = ("brick", (0.95, 0.8, 0.72))
+
+
+def arc(cx, cy, radius, a0, a1, n):
+    return [(cx + radius * cos(a0 + (a1 - a0) * i / n), cy + radius * sin(a0 + (a1 - a0) * i / n)) for i in range(n + 1)]
+
+
+def arched_window(x, side):
+    """A tall round-headed iron window in a long wall. side = -1 (north) or +1 (south)."""
+    z_out, z_in = side * 3.5, side * 3.1
+    top = E_SPRING + E_R
+    mid = side * 3.3
+    outer = tinted("enamel", wall_weather(x, E_SPRING + 0.3, []), 0.035)
+    inner = ("ivory", (1.28, 1.3, 1.34))
+    for s in (-1, 1):
+        a0, a1 = (pi, pi / 2) if s < 0 else (0, pi / 2)
+        pts = arc(x, E_SPRING, E_R, a0, a1, 7) + [(x + s * E_R, top)]
+        prism(outer, pts, min(z_out, mid), max(z_out, mid), "Spandrel")
+        prism(inner, pts, min(z_in, mid), max(z_in, mid), "Spandrel")
+    # A brick arch outside, stone sill below.
+    for i in range(13):
+        a0, a1 = pi * i / 13, pi * (i + 1) / 13 - 0.015
+        pts = arc(x, E_SPRING, E_R, a0, a1, 1) + arc(x, E_SPRING, E_R + 0.21, a1, a0, 1)
+        prism(tinted("brick", jit(redbrick[1], u(0.9, 1.08))), pts, side * 3.46, side * 3.522, "Brick arch")
+    for s in (-1, 1):
+        for j in range(5):
+            w = 0.2 if j % 2 else 0.13
+            box(tinted("brick", jit(redbrick[1], u(0.9, 1.08))), x + s * (E_R + w / 2), E_SILL + 0.14 + j * 0.28, side * 3.49, w, 0.266, 0.064, 0, "Window brick")
+    box(dressed, x, E_SILL - 0.06, side * 3.48, 1.34, 0.12, 0.17, 0.016, "Sill")
+    box(dressed, x, E_SILL - 0.02, side * 3.2, 1.0, 0.045, 0.24, 0.006, "Inner sill")
+    # Iron frame and small panes, a few of them gone.
+    zf = side * 3.37
+    fr = ("enamel", (0.2, 0.3, 0.26))
+    for s in (-1, 1):
+        box(fr, x + s * (E_R - 0.025), (E_SILL + E_SPRING) / 2, zf, 0.05, E_SPRING - E_SILL, 0.055, 0, "Window frame")
+    sweep("Window head", fr, [(px, py, zf) for px, py in arc(x, E_SPRING, E_R - 0.025, 0, pi, 14)], 0.028, 4, up=(0, 0, 1))
+    box(fr, x, E_SILL + 0.028, zf, 1.0, 0.055, 0.06, 0, "Window frame")
+    for dx in (-0.158, 0.158):
+        box(fr, x + dx, (E_SILL + E_SPRING + 0.44) / 2, zf, 0.022, E_SPRING + 0.44 - E_SILL, 0.03, 0, "Glazing bar")
+    rows = 4
+    dy = (E_SPRING - E_SILL) / rows
+    for j in range(rows + 1):
+        box(fr, x, E_SILL + j * dy, zf, 0.96, 0.022, 0.032, 0, "Glazing bar")
+    for j in range(rows):
+        for c in range(3):
+            if (j * 7 + c * 3 + int(x * 5) + side) % 11 == 0:
+                continue
+            x0, x1 = x - 0.474 + c * 0.316, x - 0.474 + (c + 1) * 0.316
+            y0, y1 = E_SILL + j * dy, E_SILL + (j + 1) * dy
+            mesh("Glass", pane, [(x0, y0, zf), (x1, y0, zf), (x1, y1, zf), (x0, y1, zf)], [(0, 1, 2, 3)], uvs=[[(0, 0), (1, 0), (1, 1), (0, 1)]], cast=False)
+    head = [(px, py, zf) for px, py in arc(x, E_SPRING, E_R - 0.04, 0, pi, 14)]
+    mesh("Glass head", pane, head, [tuple(range(len(head)))], uvs=[[(0.5 + 0.45 * cos(pi * i / 14), 0.5 + 0.45 * sin(pi * i / 14)) for i in range(15)]], cast=False)
+    solid((x, (E_SILL + top) / 2, zf), (2 * E_R, top - E_SILL, 0.08))
+
+
+def engine_house():
+    section("Engine")
+    out = lambda a: whitewash
+    inside = lambda a: ("ivory", (1.28, 1.3, 1.34))
+    wins = [(x - E_R, x + E_R, E_SILL, E_SPRING + E_R) for x in E_WIN]
+    wall("x", -3.5, -3.1, -5.0, 5.0, E_WALL, wins, out, inside, inside(0), outside="lo", lm=0.35)
+    wall("x", 3.1, 3.5, -5.0, 5.0, E_WALL, wins, inside, out, inside(0), outside="hi", lm=0.35)
+    wall("z", -5.0, -4.6, -3.1, 3.1, E_WALL, [(-1.3, 1.3, 0.0, 2.9)], out, inside, ("brick", (0.95, 0.8, 0.72)), outside="lo", lm=0.35)
+    wall("z", 4.6, 5.0, -3.1, 3.1, E_WALL, [], inside, out, inside(0), outside="hi", lm=0.35)
+    for x in E_WIN:
+        for side in (-1, 1):
+            arched_window(x, side)
+    # Gables with a louvred vent.
+    for s in (-1, 1):
+        with frame(0, 0, 0, s * pi / 2):
+            prism(tinted("enamel", jit(WW, 0.95), 0.035), [(-3.5, E_WALL), (3.5, E_WALL), (0, E_RIDGE)], 4.6, 5.0, "Gable")
+            box(dark, 0, 4.35, 5.004, 0.62, 0.62, 0.008, 0, "Vent dark")
+            for j in range(6):
+                box(("barnwood", (0.8, 0.85, 0.75)), 0, 4.09 + j * 0.104, 5.03, 0.62, 0.024, 0.09, 0, "Louvre", rot=Matrix.Rotation(0.55, 3, "X"))
+            for dx, dy, w, h in [(-0.35, 0, 0.09, 0.8), (0.35, 0, 0.09, 0.8), (0, 0.36, 0.61, 0.09), (0, -0.36, 0.61, 0.09)]:
+                box(dressed, dx, 4.35 + dy, 5.03, w, h, 0.09, 0.012, "Vent surround")
+    # Plinth and quoins.
+    for x0, x1, z0, z1 in [(-5.03, 5.03, -3.53, -3.5), (-5.03, 5.03, 3.5, 3.53), (5.0, 5.03, -3.5, 3.5), (-5.03, -5.0, -3.5, -1.3), (-5.03, -5.0, 1.3, 3.5)]:
+        box(("ivory", (0.58, 0.56, 0.54)), (x0 + x1) / 2, 0.06, (z0 + z1) / 2, x1 - x0, 0.6, z1 - z0, 0.008, "Tarred plinth")
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            for j in range(11):
+                lx, lz = (0.5, 0.3) if j % 2 == 0 else (0.3, 0.5)
+                t = stain(jit(BUFF, u(0.93, 1.07)), MOSSY, 0.65 - j * 0.22 + u(-0.08, 0.08))
+                box(tinted("ivory", t, 0.035), sx * (5.035 - lx / 2), 0.36 + j * 0.3 + 0.14, sz * (3.535 - lz / 2), lx, 0.285, lz, 0.016, "Quoin")
+    # Concrete floor in bays, and the apron outside the doors.
+    for i in range(4):
+        for j in range(3):
+            box(tinted("slab", jit((0.95, 0.93, 0.9), u(0.93, 1.07))), -3.45 + i * 2.3, -0.05, -2.067 + j * 2.067, 2.29, 0.1, 2.057, 0, "Floor bay", 0.35)
+    box(("slab", (0.3, 0.29, 0.27)), 0, -0.2, 0, 9.96, 0.2, 6.96, 0, "Floor bed")
+    box(("slab", (0.9, 0.88, 0.84)), -4.8, -0.05, 0, 0.42, 0.1, 2.6, 0, "Door sill", 0.3)
+    solid((0, -0.15, 0), (10.0, 0.3, 7.0))
+    # Lintel and the double doors: the south leaf shut, the north one swung out.
+    box(dressed, -4.99, 3.05, 0, 0.08, 0.3, 3.0, 0.02, "Door lintel")
+    for z in (-1.36, 1.36):
+        for j in range(7):
+            box(tinted("brick", jit(redbrick[1], u(0.9, 1.08))), -5.0, 0.21 + j * 0.42, z + (0.03 if z > 0 else -0.03) * (j % 2), 0.05, 0.405, 0.12, 0, "Door brick")
+    engine_leaf((-4.98, 0, 1.29), pi / 2)
+    engine_leaf((-5.04, 0, -1.29), pi * 1.04, True)
+
+
+def engine_leaf(hinge, yaw, mirrored=False):
+    with frame(*hinge, yaw):
+        paint_ = (0.13, 0.33, 0.27)
+        for i in range(7):
+            box(tinted("enamel", jit(paint_, u(0.88, 1.1))), 0.09 + i * 0.182, 1.46, 0, 0.176, 2.86, 0.055, 0.005, "Door board")
+        for f in (-1, 1):
+            for y in (0.28, 1.45, 2.66):
+                box(("enamel", paint_), 0.637, y, f * 0.04, 1.24, 0.15, 0.026, 0.006, "Door ledge")
+            for ya, yb in ((0.36, 1.37), (1.53, 2.58)):
+                beam((0.1, ya, f * 0.038), (1.16, yb, f * 0.038), 0.12, 0.02, ("enamel", paint_), "Door brace", 0.004)
+            for y in (0.28, 2.66):
+                box(ironwork, 0.36, y, f * 0.057, 0.7, 0.055, 0.01, 0.003, "Strap hinge")
+                for i in range(5):
+                    bolt((0.06 + i * 0.14, y, f * 0.062), 0.012, (0, 0, f))
+        for y in (0.28, 2.66):
+            roundbar((0, y - 0.08, 0), (0, y + 0.08, 0), 0.024, ironwork, n=8)
+        sweep("Door pull", ironwork, [(1.12, 1.25, 0.03), (1.12, 1.27, 0.09), (1.12, 1.43, 0.09), (1.12, 1.45, 0.03)], 0.012, 6, up=(1, 0, 0))
+        solid((0.637, 1.46, 0), (1.27, 2.86, 0.09))
+
+
+def corrugated(x0, x1, ze, ye, zr, yr, seed):
+    """Real corrugations: sheets in three lapped rows from eave to ridge."""
+    rr = Random(seed)
+    length = sqrt((zr - ze) ** 2 + (yr - ye) ** 2)
+    up = Vector((0, (yr - ye) / length, (zr - ze) / length))
+    nrm = Vector((0, abs(zr - ze) / length, (yr - ye) / length * (1 if ze > zr else -1)))
+    tints = [("enamel", (0.5, 0.52, 0.5)), ("enamel", (0.45, 0.47, 0.45)), ("enamel", (0.56, 0.57, 0.54)), ("steel", (0.6, 0.45, 0.34)), ("steel", (0.45, 0.33, 0.26))]
+    step = 0.0375
+    ncol = int((x1 - x0) / step)
+    step = (x1 - x0) / ncol
+    for row in range(3):
+        verts, faces, fmat, back = [], [], [], []
+        s0, s1 = length * row / 3 - 0.02, min(length, length * (row + 1) / 3 + 0.08)
+        lift = 0.012 * (2 - row)
+        sheet_ = 0
+        for i in range(ncol + 1):
+            x = x0 + i * step
+            h = 0.018 * cos(i * pi / 2) + 0.02 + lift * 0.4
+            for s, extra in ((s0, lift), (s1, 0)):
+                verts.append(tuple(Vector((x, ye, ze)) + up * s + nrm * (h + extra)))
+        for i in range(ncol):
+            if i % 22 == 0:
+                sheet_ = rr.choices(range(5), weights=(5, 4, 3, 2, 1))[0]
+            a = 2 * i
+            f = (a, a + 2, a + 3, a + 1)
+            if newell([verts[j] for j in f]).dot(nrm) < 0:
+                f = f[::-1]
+            faces.append(f)
+            fmat.append(sheet_)
+        mesh("Corrugated sheet", tints, verts, faces, fmat, sm=1.2)
+        mesh("Sheet underside", ("enamel", (0.32, 0.3, 0.27)), [tuple(Vector(p) - nrm * 0.006) for p in verts], [f[::-1] for f in faces], sm=1.2)
+
+
+def engine_roof():
+    section("EngineRoof")
+    tan = sin(E_PITCH) / cos(E_PITCH)
+    ze = 3.82
+    ye = E_WALL - (ze - 3.5) * tan + 0.04
+    for s, seed in ((-1, 3), (1, 8)):
+        corrugated(-5.28, 5.28, s * ze, ye, 0, E_RIDGE + 0.08, seed)
+        for x in (-5.29, 5.29):
+            beam((x, ye - 0.03, s * ze), (x, E_RIDGE + 0.02, 0), 0.05, 0.18, ("enamel", (0.13, 0.3, 0.25)), "Barge board")
+        gutter_e = s * (ze + 0.05)
+        sweep("Gutter", ("steel", (0.3, 0.32, 0.34)), [(-5.25, ye - 0.04, gutter_e), (5.25, ye - 0.04, gutter_e)], 0.065, 8)
+        x = s * 4.7
+        sweep("Downpipe", ("steel", (0.3, 0.32, 0.34)), [(x, ye - 0.08, gutter_e), (x, ye - 0.4, s * 3.58), (x, 0.2, s * 3.58), (x, 0.06, s * 3.72)], 0.045, 8)
+        # Purlins carried on the trusses.
+        for f in (0.3, 0.62, 0.92):
+            z, y = s * 3.5 * (1 - f), E_WALL + 3.5 * f * tan - 0.075
+            box(("barnwood", (0.75, 0.68, 0.6)), 0, y, z, 9.3, 0.11, 0.08, 0.008, "Purlin")
+    x = -5.25
+    while x < 5.2:
+        sweep("Ridge capping", ("steel", (0.5, 0.45, 0.42)), [(x, E_RIDGE + 0.12, 0), (min(x + 0.86, 5.27), E_RIDGE + 0.12, 0)], 0.085, 10)
+        x += 0.88
+    wood = ("barnwood", (0.68, 0.6, 0.52))
+    for x in (-2.3, 0.1, 2.4):
+        beam((x, E_WALL - 0.08, -3.1), (x, E_WALL - 0.08, 3.1), 0.12, 0.17, wood, "Tie beam", 0.012)
+        for s in (-1, 1):
+            beam((x, E_WALL - 0.02, s * 3.05), (x, E_RIDGE - 0.22, 0), 0.11, 0.13, wood, "Principal rafter", 0.012)
+            beam((x, E_WALL - 0.02, 0), (x, E_WALL + 0.72, s * 1.55), 0.085, 0.09, wood, "Strut", 0.008)
+            box(ironwork, x, E_WALL - 0.08, s * 2.95, 0.135, 0.19, 0.12, 0.006, "Truss shoe")
+            bolt((x + 0.07, E_WALL - 0.08, s * 2.95), 0.022, (1, 0, 0), rusty)
+        roundbar((x, E_WALL - 0.14, 0), (x, E_RIDGE - 0.2, 0), 0.016, ironwork, n=6, label="King rod")
+    foghorns()
+
+
+def foghorns():
+    """Two great trumpets on a braced frame over the sea wall."""
+    frame_ = ("steel", (0.3, 0.32, 0.36))
+    for x in (-1.3, 1.3):
+        for dx in (-0.36, 0.36):
+            beam((x + dx, 3.42, 3.45), (x + dx, 3.42, 4.85), 0.075, 0.075, frame_, "Horn bearer", 0.006)
+            beam((x + dx, 2.45, 3.52), (x + dx, 3.4, 4.65), 0.065, 0.065, frame_, "Horn strut", 0.006)
+            box(frame_, x + dx, 2.9, 3.52, 0.12, 1.2, 0.03, 0.006, "Wall plate")
+            for y in (2.42, 2.9, 3.4):
+                bolt((x + dx, y, 3.54), 0.026, (0, 0, 1), rusty)
+        for z in (3.9, 4.8):
+            beam((x - 0.42, 3.42, z), (x + 0.42, 3.42, z), 0.07, 0.07, frame_, "Horn cross", 0.006)
+        # Elbow out of the roof, long throat, flared bell.
+        axis_y = 3.95
+        tip = Matrix.Rotation(pi / 2, 3, "X")
+        sweep("Horn elbow", hornblack, spline([(x, 3.9, 2.45), (x, 4.42, 2.85), (x, 4.2, 3.35), (x, axis_y, 3.9)], 0.12), 0.13, 14, up=(1, 0, 0))
+        outer = [(0.13, 0.0), (0.145, 0.5), (0.185, 0.95), (0.25, 1.25), (0.35, 1.5), (0.49, 1.68), (0.55, 1.74)]
+        revolve(outer + [(0.55, 1.77), (0.52, 1.77)], 24, hornblack, "Trumpet", sm=0.9, rot=tip, at=(x, axis_y, 3.9))
+        revolve([(0.52, 1.77), (0.46, 1.68), (0.33, 1.48), (0.23, 1.22), (0.17, 0.95), (0.13, 0.5), (0.11, 0.05), (0.002, 0.05)], 24, dark, "Trumpet mouth", sm=0.9, rot=tip, at=(x, axis_y, 3.9))
+        for zz, rr in ((0.04, 0.135), (0.62, 0.157), (1.22, 0.245)):
+            sweep("Horn flange", rusty, [(x + (rr + 0.012) * sin(tau * i / 20), axis_y + (rr + 0.012) * cos(tau * i / 20), 3.9 + zz) for i in range(21)], 0.022, 5, caps=(False, False), up=(0, 0, 1))
+            for i in range(8):
+                a = i * tau / 8
+                bolt((x + (rr + 0.012) * sin(a), axis_y + (rr + 0.012) * cos(a), 3.9 + zz + 0.02), 0.014, (0, 0, 1))
+        for z in (3.9, 4.8):
+            rr = 0.14 if z < 4 else 0.19
+            box(frame_, x, (3.45 + axis_y - rr) / 2, z, 0.09, axis_y - rr - 3.45, 0.07, 0.006, "Saddle")
+            solid_ = None
+        sweep("Signal air pipe", rusty, [(x, 4.1, 3.6), (x * 0.5, 4.2, 3.4), (x * 0.3, 3.7, 3.55)], 0.035, 8, up=(1, 0, 0))
+
+
+def gauge(x, y, z, r_=0.07, needle=0.6):
+    """A dial facing +Z."""
+    roundbar((x, y, z), (x, y, z + 0.035), r_, brasswork, n=16, label="Gauge body")
+    roundbar((x, y, z + 0.035), (x, y, z + 0.038), r_ * 0.85, paperw, n=16, label="Gauge face")
+    for i in range(7):
+        a = -2.2 + i * 0.73
+        box(ink, x + sin(a) * r_ * 0.66, y + cos(a) * r_ * 0.66, z + 0.039, 0.004, r_ * 0.2, 0.001, 0, "Tick", rot=Matrix.Rotation(-a, 3, "Z"))
+    a = -2.2 + needle * 4.4
+    box(("enamel", (0.8, 0.08, 0.05)), x + sin(a) * r_ * 0.3, y + cos(a) * r_ * 0.3, z + 0.041, 0.005, r_ * 0.75, 0.002, 0, "Needle", rot=Matrix.Rotation(-a, 3, "Z"))
+
+
+def pipe(points, radius, spec=rusty, n=8, label="Pipe", joints=True):
+    """A run of pipe with a collar at each bend."""
+    for a, b in zip(points, points[1:]):
+        roundbar(a, b, radius, spec, n=n, label=label)
+    if joints:
+        for i, p in enumerate(points[1:-1], 1):
+            a, b = Vector(p) - Vector(points[i - 1]), Vector(points[i + 1]) - Vector(p)
+            for v, d in ((a.normalized(), -1), (b.normalized(), 1)):
+                c = Vector(p) + v * d * radius * 0.6
+                roundbar(c - v * radius * 0.7, c + v * radius * 0.7, radius * 1.3, spec, n=n, label="Collar")
+
+
+def generator():
+    """Two-cylinder diesel on its bed, crank along X: flywheel at -X, dynamo at +X."""
+    box(("slab", (0.85, 0.82, 0.78)), 0, 0.09, 0, 2.7, 0.18, 1.05, 0.025, "Engine plinth")
+    for z in (-0.34, 0.34):
+        box(castiron, 0, 0.23, z, 2.5, 0.1, 0.1, 0.012, "Bed rail")
+        for x in (-1.1, -0.4, 0.4, 1.1):
+            bolt((x, 0.285, z), 0.032, (0, 1, 0), tinmetal)
+    rounded("Crankcase", machine, (-0.1, 0.53, 0), (1.05, 0.5, 0.66), 0.09, 3)
+    for x in (-0.42, -0.1, 0.22):
+        box(machine_dk, x, 0.5, 0.336, 0.25, 0.24, 0.016, 0.012, "Crankcase door")
+        for sx in (-1, 1):
+            for sy in (-1, 1):
+                bolt((x + sx * 0.1, 0.5 + sy * 0.095, 0.346), 0.012, (0, 0, 1), tinmetal)
+    for x in (-0.36, 0.16):
+        lathe("Cylinder", machine, (x, 0.77, 0), (x, 1.22, 0), [(0, 0.23), (0.08, 0.23), (0.1, 0.19), (0.9, 0.19), (0.92, 0.225), (1, 0.225)], 20, up=(1, 0, 0))
+        for y in (0.9, 0.99, 1.08):
+            sweep("Cooling rib", machine, circle_at(x, y, 0, 0.196, 20), 0.016, 4, caps=(False, False))
+        rounded("Cylinder head", castiron, (x, 1.31, 0), (0.42, 0.17, 0.46), 0.03, 2)
+        rounded("Rocker cover", machine_dk, (x, 1.46, -0.02), (0.3, 0.13, 0.32), 0.05, 3)
+        for dz in (-0.1, 0.08):
+            bolt((x, 1.53, dz), 0.028, (0, 1, 0), brasswork)
+        for sx in (-1, 1):
+            for sz in (-1, 1):
+                bolt((x + sx * 0.17, 1.397, sz * 0.19), 0.024, (0, 1, 0), tinmetal)
+        pipe([(x, 1.31, -0.23), (x, 1.31, -0.36), (x, 1.42, -0.42)], 0.055, castiron, 10, "Exhaust branch")
+        # Injector and its high pressure line down to the pump.
+        lathe("Injector", tinmetal, (x + 0.11, 1.39, 0.13), (x + 0.11, 1.52, 0.17), [(0, 0.028), (0.6, 0.02), (1, 0.012)], 8)
+        sweep("Injector line", ("enamel", (0.8, 0.5, 0.25)), spline([(x + 0.11, 1.52, 0.17), (x + 0.12, 1.55, 0.3), (x + 0.08, 1.15, 0.4), (x + 0.05, 0.86, 0.38)], 0.07), 0.007, 5)
+    pipe([(-0.36, 1.42, -0.43), (0.62, 1.42, -0.43), (0.62, 3.2, -0.43), (0.62, 5.72, -0.43)], 0.08, ("steel", (0.55, 0.4, 0.32)), 12, "Exhaust")
+    roundbar((0.62, 5.72, -0.43), (0.62, 5.8, -0.43), 0.13, castiron, n=12, label="Exhaust cowl")
+    box(machine_dk, -0.1, 0.8, 0.38, 0.62, 0.14, 0.12, 0.014, "Fuel pump")
+    # Flywheel.
+    fx = -0.95
+    for rr, t in ((0.6, 0.065), (0.52, 0.022)):
+        sweep("Flywheel rim", castiron, [(fx, 0.72 + rr * cos(tau * i / 36), rr * sin(tau * i / 36)) for i in range(37)], t, 10, caps=(False, False), up=(1, 0, 0))
+    for i in range(6):
+        a = i * tau / 6
+        sweep("Flywheel spoke", signal_red, [(fx, 0.72 + 0.1 * cos(a), 0.1 * sin(a)), (fx, 0.72 + 0.34 * cos(a + 0.12), 0.34 * sin(a + 0.12)), (fx, 0.72 + 0.55 * cos(a), 0.55 * sin(a))], [0.04, 0.03, 0.028], 8, squash=0.6, up=(1, 0, 0))
+    lathe("Flywheel hub", castiron, (fx - 0.11, 0.72, 0), (fx + 0.11, 0.72, 0), [(0, 0.08), (0.15, 0.13), (0.85, 0.13), (1, 0.09)], 16)
+    roundbar((fx - 0.19, 0.72, 0), (1.3, 0.72, 0), 0.05, tinmetal, n=12, label="Crankshaft")
+    box(castiron, -1.17, 0.45, 0, 0.14, 0.5, 0.28, 0.02, "Outboard bearing")
+    # Dynamo with ventilated end bells and its terminal box.
+    lathe("Dynamo", machine, (0.66, 0.72, 0), (1.28, 0.72, 0), [(0, 0.2), (0.04, 0.33), (0.16, 0.35), (0.84, 0.35), (0.96, 0.33), (1, 0.16)], 24)
+    for i in range(12):
+        a = i * tau / 12
+        box(dark, 1.285, 0.72 + 0.23 * cos(a), 0.23 * sin(a), 0.012, 0.1, 0.035, 0, "Vent slot", rot=Matrix.Rotation(a, 3, "X"))
+    box(machine_dk, 0.97, 0.38, 0, 0.46, 0.2, 0.54, 0.02, "Dynamo feet")
+    rounded("Terminal box", machine_dk, (0.97, 1.11, 0), (0.24, 0.13, 0.2), 0.02, 2)
+    sweep("Power cable", dark, spline([(0.97, 1.17, 0), (1.25, 1.35, 0.05), (1.55, 0.7, 0.3), (1.65, 0.05, 0.45), (2.3, 0.03, 0.2), (3.0, 0.03, -0.55)], 0.1), 0.022, 6)
+    box(("steel", (0.4, 0.42, 0.45)), 0.4, 1.02, 0.36, 0.34, 0.22, 0.05, 0.008, "Gauge board")
+    gauge(0.32, 1.02, 0.386, 0.062, 0.1)
+    gauge(0.48, 1.02, 0.386, 0.062, 0.05)
+    sweep("Starting handle", tinmetal, [(-1.19, 0.72, 0), (-1.33, 0.72, 0), (-1.33, 0.5, 0.1), (-1.46, 0.5, 0.1)], 0.018, 8, up=(0, 0, 1))
+    solid((0, 0.8, 0), (2.7, 1.6, 1.05))
+
+
+def receiver(x, z, turn=0.0):
+    """A riveted air bottle for the fog signal."""
+    with frame(x, 0, z, turn):
+        red_ = signal_red
+        profile = [(0.0, 0.2), (0.2, 0.23), (0.36, 0.3), (0.43, 0.42), (0.43, 2.05), (0.36, 2.2), (0.2, 2.28), (0.0, 2.31)]
+        revolve(profile, 28, red_, "Air receiver", sm=0.8)
+        for y in (0.44, 0.98, 1.52, 2.03):
+            revolve([(0.431, y - 0.045), (0.444, y - 0.04), (0.444, y + 0.04), (0.431, y + 0.045)], 28, red_, "Rivet band", sm=0.3)
+            for i in range(26):
+                a = i * tau / 26
+                for dy in (-0.02, 0.022):
+                    bolt((0.444 * sin(a), y + dy, 0.444 * cos(a)), 0.011, (sin(a), 0, cos(a)), red_)
+        for j in range(12):
+            bolt((0.431 * sin(0.3), 0.52 + j * 0.135, 0.431 * cos(0.3)), 0.012, (sin(0.3), 0, cos(0.3)), red_)
+        for i in range(3):
+            a = i * tau / 3 + 0.5
+            beam((0.34 * sin(a), 0.36, 0.34 * cos(a)), (0.4 * sin(a), 0.0, 0.4 * cos(a)), 0.07, 0.07, castiron, "Receiver foot", 0.008)
+        with frame(0, 0, 0, pi):
+            gauge(0, 1.75, 0.43, 0.085, 0.3)
+            rounded("Hand hole", castiron, (0, 0.72, 0.43), (0.24, 0.17, 0.03), 0.01, 2)
+            for s in (-1, 1):
+                bolt((s * 0.08, 0.72, 0.448), 0.018, (0, 0, 1), rusty)
+        lathe("Safety valve", brasswork, (0, 2.3, 0), (0, 2.55, 0), [(0, 0.06), (0.25, 0.035), (0.5, 0.055), (0.8, 0.045), (1, 0.015)], 12, up=(1, 0, 0))
+        solid((0, 1.2, 0), (0.88, 2.4, 0.88))
+
+
+def wheel_valve(p, r_=0.08):
+    x, y, z = p
+    sweep("Valve wheel", signal_red, circle_at(x, y + 0.09, z, r_, 16), 0.011, 5, caps=(False, False))
+    for i in range(3):
+        a = i * tau / 3
+        roundbar((x, y + 0.09, z), (x + r_ * sin(a), y + 0.09, z + r_ * cos(a)), 0.006, signal_red, n=4)
+    lathe("Valve body", brasswork, (x, y - 0.05, z), (x, y + 0.095, z), [(0, 0.04), (0.45, 0.045), (0.6, 0.018), (1, 0.012)], 8, up=(1, 0, 0))
+
+
+def compressor():
+    """Single-stage air pump belted from a lay shaft motor, facing -Z."""
+    box(("slab", (0.85, 0.82, 0.78)), 0, 0.07, 0, 1.55, 0.14, 0.6, 0.02, "Compressor plinth")
+    rounded("Compressor case", machine, (-0.38, 0.37, 0), (0.46, 0.44, 0.36), 0.08, 3)
+    lathe("Compressor barrel", machine, (-0.38, 0.58, 0), (-0.38, 0.95, 0), [(0, 0.15), (1, 0.14)], 16, up=(1, 0, 0))
+    for j in range(6):
+        sweep("Cooling fin", castiron, circle_at(-0.38, 0.63 + j * 0.052, 0, 0.158, 18), 0.011, 4, caps=(False, False))
+    rounded("Compressor head", castiron, (-0.38, 1.02, 0), (0.3, 0.13, 0.3), 0.04, 2)
+    lathe("Motor", machine_dk, (0.22, 0.34, 0), (0.66, 0.34, 0), [(0, 0.12), (0.06, 0.19), (0.94, 0.19), (1, 0.12)], 18)
+    box(castiron, 0.44, 0.17, 0, 0.34, 0.08, 0.34, 0.012, "Motor feet")
+    for x0, x1, y, rr in ((-0.38, -0.38, 0.45, 0.28), (0.12, 0.12, 0.34, 0.11)):
+        zc = -0.26
+        sweep("Pulley rim", castiron, [(x0 + rr * sin(tau * i / 24), y + rr * cos(tau * i / 24), zc) for i in range(25)], 0.024, 6, caps=(False, False), up=(0, 0, 1))
+        for i in range(4):
+            a = i * tau / 4 + 0.4
+            roundbar((x0, y, zc), (x0 + rr * sin(a), y + rr * cos(a), zc), 0.018, castiron, n=6)
+        roundbar((x0, y, zc - 0.03), (x0, y, -0.14 if x0 < 0 else 0.0), 0.035, tinmetal, n=10)
+    belt = [(-0.38 - 0.305 * sin(a), 0.45 + 0.305 * cos(a), -0.26) for a in [pi * i / 12 for i in range(13)]]
+    belt += [(0.12 + 0.135 * sin(a), 0.34 - 0.135 * cos(a), -0.26) for a in [pi * i / 8 for i in range(9)]]
+    sweep("Drive belt", ("hide", (0.45, 0.32, 0.22)), belt + [belt[0]], 0.028, 6, squash=0.3, caps=(False, False), up=(0, 0, 1))
+    solid((0, 0.55, 0), (1.55, 1.1, 0.66))
+
+
+def switchboard():
+    """Facing +Z, back on the wall at z = 0: slate panels in an angle iron frame."""
+    for x in (-0.82, 0.82):
+        box(castiron, x, 1.05, 0.13, 0.07, 2.1, 0.07, 0.008, "Board upright")
+        beam((x, 1.9, 0.11), (x, 1.9, 0.0), 0.04, 0.04, castiron, "Board stay")
+    for i in (-1, 0, 1):
+        box(("slab", (0.3, 0.34, 0.4)), i * 0.525, 1.35, 0.13, 0.515, 1.25, 0.05, 0.012, "Slate panel")
+        for sx in (-1, 1):
+            for sy in (-1, 1):
+                bolt((i * 0.525 + sx * 0.23, 1.35 + sy * 0.59, 0.157), 0.016, (0, 0, 1), brasswork)
+        gauge(i * 0.525, 1.78, 0.155, 0.11, [0.02, 0.0, 0.04][i + 1])
+    for i, x in enumerate((-0.62, -0.42, -0.1, 0.1, 0.42, 0.62)):
+        # Knife switch: clips, hinge and a blade with a wooden grip, some thrown open.
+        for y in (1.18, 1.38):
+            box(brasswork, x, y, 0.17, 0.045, 0.03, 0.03, 0.004, "Switch clip")
+        open_ = i % 3 == 0
+        a = 1.1 if open_ else 0.08
+        tip = (x, 1.18 + 0.2 * cos(a), 0.18 + 0.2 * sin(a))
+        beam((x, 1.18, 0.18), tip, 0.022, 0.008, brasswork, "Switch blade", 0.002)
+        roundbar(tip, (tip[0], tip[1] + 0.02, tip[2] + 0.07), 0.018, dark, n=8, label="Switch grip")
+        box(paperw, x, 1.04, 0.158, 0.11, 0.04, 0.004, 0, "Circuit label")
+        roundbar((x, 0.92, 0.155), (x, 0.92, 0.19), 0.028, castiron, n=10, label="Fuse")
+    for x in (-0.5, 0.5):
+        sweep("Board cable", dark, [(x, 0.75, 0.14), (x, 0.4, 0.12), (x * 1.2, 0.04, 0.1)], 0.022, 6, up=(1, 0, 0))
+    pipe([(0.0, 1.98, 0.09), (0.0, 2.7, 0.05), (-1.4, 2.7, 0.05)], 0.022, ("steel", (0.4, 0.42, 0.45)), 8, "Conduit")
+    solid((0, 1.05, 0.09), (1.72, 2.1, 0.18))
+
+
+def workbench():
+    """Facing +Z, back on the wall at z = 0."""
+    wood = ("barnwood", (1.0, 0.9, 0.75))
+    for i in range(4):
+        box(tinted("barnwood", jit(wood[1], u(0.9, 1.08))), 0, 0.875, 0.1 + i * 0.165, 2.2, 0.065, 0.16, 0.007, "Bench plank")
+    for x in (-1.0, 1.0):
+        for z in (0.08, 0.6):
+            box(wood, x, 0.42, z, 0.09, 0.84, 0.09, 0.01, "Bench leg")
+    box(wood, 0, 0.28, 0.34, 1.92, 0.035, 0.52, 0.008, "Bench shelf")
+    box(wood, 0, 0.78, 0.62, 2.05, 0.12, 0.028, 0.006, "Bench rail")
+    # Engineer's vice on the near corner.
+    x, z = 0.82, 0.6
+    box(castiron, x, 0.93, z, 0.16, 0.045, 0.2, 0.01, "Vice base")
+    for dz, h in ((0.0, 0.14), (0.14, 0.13)):
+        rounded("Vice jaw", ("enamel", (0.12, 0.22, 0.4)), (x, 0.99 + h / 2 - 0.03, z + dz), (0.17, h, 0.055), 0.015, 2)
+        box(tinmetal, x, 1.075, z + dz + (0.03 if dz == 0 else -0.03), 0.17, 0.035, 0.008, 0.002, "Jaw face")
+    roundbar((x, 0.98, z - 0.02), (x, 0.98, z + 0.27), 0.022, tinmetal, n=10, label="Vice screw")
+    roundbar((x - 0.11, 0.98, z + 0.25), (x + 0.11, 0.98, z + 0.25), 0.009, tinmetal, n=6, label="Vice handle")
+    # Tools: spanners, hammer, oil can, a rag and a tool board.
+    for i, ln in enumerate((0.34, 0.29, 0.24, 0.2)):
+        xx, zz = -0.85 + i * 0.075, 0.42 + i * 0.012
+        box(tinmetal, xx, 0.916, zz, 0.022, 0.01, ln, 0.003, "Spanner")
+        for s in (-1, 1):
+            sweep("Spanner jaw", tinmetal, [(xx + 0.022 * sin(a), 0.916, zz + s * (ln / 2 + 0.012) + 0.022 * cos(a) * s) for a in [-2.3 + 4.6 * j / 8 for j in range(9)]], 0.007, 4)
+    roundbar((-0.35, 0.93, 0.3), (-0.05, 0.93, 0.48), 0.016, wood, n=8, label="Hammer shaft")
+    box(castiron, -0.04, 0.937, 0.487, 0.055, 0.055, 0.13, 0.01, "Hammer head", rot=Matrix.Rotation(1.02, 3, "Y"))
+    turned(("enamel", (0.6, 0.55, 0.2)), [(0.0, 0), (0.06, 0), (0.062, 0.1), (0.02, 0.14), (0.015, 0.16), (0.0, 0.16)], (0.25, 0.908, 0.22), 12, "Oil can")
+    sweep("Oil spout", tinmetal, [(0.25, 1.06, 0.22), (0.3, 1.14, 0.22), (0.4, 1.15, 0.22)], [0.012, 0.007, 0.004], 6, up=(0, 0, 1))
+    cloth_sheet(("cloth", (0.6, 0.45, 0.35)), 0.38, 0.66, 0.2, 0.42, 0.925, 0.03, 0.012, 7, 6, "Rag", 12)
+    box(pine, 0, 1.55, 0.015, 1.9, 0.75, 0.028, 0.006, "Tool board")
+    for i in range(9):
+        xx = -0.8 + i * 0.2
+        ln = 0.2 + (i * 7 % 4) * 0.07
+        bolt((xx, 1.83, 0.035), 0.016, (0, 0, 1), rusty)
+        box(tinmetal if i % 3 else wood, xx, 1.8 - ln / 2, 0.042, 0.028, ln, 0.016, 0.004, "Hanging tool")
+        box(tinmetal if i % 2 else castiron, xx, 1.8 - ln, 0.045, 0.07 if i % 2 else 0.11, 0.05, 0.022, 0.006, "Tool head")
+    for i in range(4):
+        tin(-0.7 + i * 0.13, 0.298, 0.3, 0.055, 0.14, (0.2 + i * 0.25, 0.3, 0.25))
+    rounded("Tool chest", ("enamel", (0.55, 0.1, 0.08)), (0.45, 0.41, 0.35), (0.6, 0.22, 0.3), 0.02, 2)
+    solid((0, 0.46, 0.34), (2.2, 0.92, 0.68))
+
+
+def drum(x, z, col, turn=0.0, lying=False):
+    spec = ("enamel", col)
+    profile = [(0.0, 0.02), (0.27, 0.02), (0.285, 0.0), (0.295, 0.03), (0.285, 0.06), (0.285, 0.27), (0.3, 0.29), (0.285, 0.31),
+               (0.285, 0.57), (0.3, 0.59), (0.285, 0.61), (0.285, 0.83), (0.295, 0.86), (0.285, 0.89), (0.27, 0.87), (0.0, 0.87)]
+    revolve(profile, 18, spec, "Oil drum", sm=0.5, at=(x, 0, z))
+    for dx, dz, r_ in ((0.14, 0.08, 0.035), (-0.16, -0.05, 0.022)):
+        roundbar((x + dx, 0.86, z + dz), (x + dx, 0.895, z + dz), r_, tinmetal, n=10, label="Bung")
+    solid((x, 0.45, z), (0.56, 0.9, 0.56))
+
+
+def fuel_tank():
+    """A horizontal day tank on an angle iron stand, facing +Z."""
+    for x in (-0.55, 0.55):
+        for z in (-0.25, 0.25):
+            box(castiron, x, 0.55, z, 0.055, 1.1, 0.055, 0.006, "Stand leg")
+        box(castiron, x, 1.11, 0, 0.07, 0.06, 0.62, 0.006, "Saddle bar")
+        beam((x, 0.15, -0.25), (x, 0.95, 0.25), 0.03, 0.03, castiron, "Stand brace")
+    tank = ("enamel", (0.3, 0.34, 0.34))
+    lathe("Fuel tank", tank, (-0.8, 1.46, 0), (0.8, 1.46, 0), [(0, 0.0), (0.02, 0.2), (0.06, 0.32), (0.94, 0.32), (0.98, 0.2), (1, 0.0)], 24)
+    for x in (-0.55, 0.55):
+        sweep("Tank strap", castiron, [(x, 1.46 + 0.33 * cos(tau * i / 24), 0.33 * sin(tau * i / 24)) for i in range(25)], 0.022, 4, caps=(False, False), up=(1, 0, 0))
+    roundbar((0.3, 1.76, 0), (0.3, 1.86, 0), 0.06, brasswork, n=12, label="Filler cap")
+    roundbar((0.82, 1.2, 0.05), (0.82, 1.72, 0.05), 0.014, pane, n=8, label="Sight glass")
+    for y in (1.2, 1.72):
+        pipe([(0.72, y, 0.05), (0.83, y, 0.05)], 0.02, brasswork, 8, "Glass cock", False)
+    wheel_valve((-0.3, 1.0, 0.0), 0.06)
+    solid((0, 0.9, 0), (1.65, 1.8, 0.66))
+
+
+def engine_room():
+    section("EngineRoom")
+    with frame(-0.3, 0, 0.55, 0):
+        generator()
+    with frame(-2.9, 0, -2.6, 0):
+        fuel_tank()
+    pipe([(-3.2, 0.98, -2.6), (-3.2, 0.05, -2.6), (-3.2, 0.05, -0.2), (-1.7, 0.05, -0.05), (-0.75, 0.05, 0.9), (-0.45, 0.05, 0.93), (-0.45, 0.8, 0.93)], 0.018, ("enamel", (0.8, 0.5, 0.25)), 8, "Fuel line")
+    receiver(3.95, 2.45, 0.6)
+    receiver(2.95, 2.55, -0.1)
+    with frame(1.35, 0, 2.55, 0):
+        compressor()
+    # Air main from the pump to the bottles and on up to the trumpets.
+    pipe([(0.97, 1.05, 2.55), (0.75, 1.05, 2.55), (0.75, 2.75, 2.98), (3.95, 2.75, 2.98), (3.95, 2.75, 2.45), (3.95, 2.52, 2.45)], 0.035, rusty, 10, "Air main")
+    pipe([(2.95, 2.5, 2.55), (2.95, 2.75, 2.98)], 0.035, rusty, 10, "Air branch", False)
+    pipe([(1.9, 2.75, 2.98), (1.9, 3.3, 3.02), (0.0, 3.3, 3.02), (-1.3, 3.45, 3.02)], 0.035, rusty, 10, "Signal main")
+    wheel_valve((1.9, 2.78, 2.98))
+    wheel_valve((2.5, 2.78, 2.98))
+    with frame(4.6, 0, -1.1, -pi / 2):
+        switchboard()
+    box(("hide", (0.12, 0.12, 0.12)), 4.05, 0.006, -1.1, 0.7, 0.012, 1.6, 0.003, "Rubber mat")
+    with frame(-0.6, 0, -3.1, 0):
+        workbench()
+    # Spares racks along the north wall.
+    with frame(2.45, 0, -2.83, 0):
+        for x in (-0.95, 0, 0.95):
+            for z in (-0.22, 0.22):
+                box(castiron, x, 1.0, z, 0.045, 2.0, 0.045, 0.005, "Rack post")
+        for y in (0.25, 0.8, 1.35, 1.9):
+            box(pine, 0, y, 0, 1.96, 0.03, 0.5, 0.005, "Rack shelf")
+        for i in range(3):
+            x = -0.7 + i * 0.5
+            box(("barnwood", (0.9, 0.82, 0.7)), x, 0.4, 0.02, 0.4, 0.27, 0.36, 0.012, "Spares crate")
+            for yy in (0.33, 0.47):
+                box(castiron, x, yy, 0.203, 0.41, 0.025, 0.005, 0, "Crate band")
+        for i in range(8):
+            tin(-0.82 + i * 0.16, 0.815, u(-0.05, 0.1), 0.06, u(0.12, 0.2), (u(0.2, 1.0), u(0.25, 0.5), 0.2))
+        for i in range(4):
+            x = -0.7 + i * 0.42
+            sweep("Spare piston ring", tinmetal, circle_at(x, 1.375 + 0.008 * (i % 2), 0.0, 0.14, 18), 0.009, 4, caps=(False, False))
+            sweep("Spare piston ring", tinmetal, circle_at(x + 0.02, 1.395, 0.02, 0.14, 18), 0.009, 4, caps=(False, False))
+        for i in range(3):
+            turned(tinmetal, [(0.0, 0), (0.09, 0), (0.09, 0.17), (0.06, 0.2), (0.06, 0.23), (0.0, 0.23)], (-0.6 + i * 0.55, 1.915, 0), 14, "Spare piston")
+        solid((0, 1.0, 0), (1.96, 2.0, 0.5))
+    drum(-4.2, 2.55, (0.12, 0.25, 0.42))
+    drum(-3.55, 2.7, (0.55, 0.1, 0.07))
+    drum(-4.2, 1.9, (0.2, 0.3, 0.2))
+    # Fire buckets on their rail beside the doors.
+    with frame(-4.6, 0, 1.95, pi / 2):
+        pass
+    box(pine, -4.57, 1.42, -2.0, 0.05, 0.1, 1.2, 0.008, "Bucket rail")
+    for i in range(3):
+        z = -2.4 + i * 0.4
+        roundbar((-4.57, 1.4, z), (-4.42, 1.38, z), 0.01, castiron, n=6, label="Peg")
+        bucket(-4.42, 1.03, z, signal_red)
+    for i, (dx, dz) in enumerate([(0.0, 0.0), (0.12, 0.1)]):
+        sweep("Hose coil", ("cloth", (0.9, 0.8, 0.55)), [(-4.54 + i * 0.05, 1.35 + (0.26 - j * 0.004) * cos(tau * j / 12), -0.0 - 2.85 + (0.26 - j * 0.004) * sin(tau * j / 12)) for j in range(25)], 0.028, 6, up=(1, 0, 0))
+    # One bulkhead lamp over the board.
+    pipe([(2.4, E_WALL - 0.16, -0.6), (2.4, 2.85, -0.6)], 0.015, ("steel", (0.4, 0.42, 0.45)), 6, "Lamp drop", False)
+    turned(("enamel", (0.12, 0.26, 0.2)), [(0.2, 0.0), (0.21, 0.015), (0.09, 0.1), (0.045, 0.14), (0.0, 0.15)], (2.4, 2.72, -0.6), 16, "Lamp shade")
+    revolve([(0.002, 0.095), (0.06, 0.09), (0.2, 0.004)], 16, ("enamel", (1.5, 1.45, 1.25)), "Shade lining", at=(2.4, 2.72, -0.6), sm=0.8)
+    g = turned(glow, [(0.0, 0), (0.035, 0.015), (0.042, 0.045), (0.02, 0.075), (0.0, 0.08)], (2.4, 2.7, -0.6), 10, "Bulb")
+    g["cast"] = False
+    lampmark((2.4, 2.66, -0.6), 4.0, 6.5, (1.0, 0.66, 0.34), 0.6, 0.6)
+
+
+# ---------------------------------------------------------------- oil store
+
+def oil_store():
+    section("OilStore")
+    out = lambda a: whitewash
+    inside = lambda a: ("ivory", (1.05, 1.02, 1.0))
+    H = 2.4
+    wall("x", -1.6, -1.34, -1.6, 1.6, H, [], out, inside, inside(0), outside="lo", lm=0.35)
+    wall("x", 1.34, 1.6, -1.6, 1.6, H, [], inside, out, inside(0), outside="hi", lm=0.35)
+    wall("z", -1.6, -1.34, -1.34, 1.34, H, [(-0.56, 0.56, 0.0, 2.16)], out, inside, ("ivory", BUFF), outside="lo", lm=0.35)
+    wall("z", 1.34, 1.6, -1.34, 1.34, H, [], inside, out, inside(0), outside="hi", lm=0.35)
+    box(("slab", (0.8, 0.78, 0.74)), 0, -0.08, 0, 3.2, 0.16, 3.2, 0, "Floor", 0.35)
+    solid((0, -0.15, 0), (3.2, 0.3, 3.2))
+    for z in (-0.66, 0.66):
+        for j in range(5):
+            w = 0.24 if j % 2 else 0.18
+            box(tinted("ivory", stain(jit(BUFF, u(0.93, 1.07)), MOSSY, 0.5 - j * 0.25)), -1.6, 0.22 + j * 0.43, z + (w / 2 - 0.09) * (1 if z > 0 else -1), 0.05, 0.42, w, 0.012, "Jamb stone")
+    box(dressed, -1.6, 2.28, 0, 0.07, 0.24, 1.6, 0.015, "Lintel")
+    box(dressed, -1.56, 0.0, 0, 0.2, 0.05, 1.14, 0.012, "Sill stone")
+    # Cornice and a pyramid roof of lapped lead with rolls on the hips.
+    for x, z, w, d in [(0, -1.63, 3.44, 0.14), (0, 1.63, 3.44, 0.14), (-1.63, 0, 0.14, 3.12), (1.63, 0, 0.14, 3.12)]:
+        box(dressed, x, H + 0.06, z, w, 0.13, d, 0.025, "Cornice")
+    lead = [("steel", (0.46, 0.5, 0.56)), ("steel", (0.54, 0.55, 0.58)), ("steel", (0.62, 0.48, 0.38))]
+    apex = Vector((0, H + 1.12, 0))
+    corners = [Vector((-1.68, H + 0.12, -1.68)), Vector((-1.68, H + 0.12, 1.68)), Vector((1.68, H + 0.12, 1.68)), Vector((1.68, H + 0.12, -1.68))]
+    for a, b in zip(corners, corners[1:] + corners[:1]):
+        for i in range(5):
+            f0, f1 = i / 5, (i + 1) / 5
+            pts = [a.lerp(apex, f0), b.lerp(apex, f0), b.lerp(apex, f1), a.lerp(apex, f1)]
+            lift = Vector((0, 0.018, 0))
+            pts = [pts[0] + lift, pts[1] + lift, pts[2], pts[3]]
+            if i == 4:
+                pts = pts[:3]
+            f = tuple(range(len(pts)))
+            if newell(pts)[1] < 0:
+                f = f[::-1]
+            mesh("Lead sheet", lead[(i * 2 + int(a.x > 0)) % 3], [tuple(p) for p in pts], [f])
+            # The turned-down lip of the lap, closing the gap over the sheet below.
+            lip = [tuple(pts[0] - lift), tuple(pts[1] - lift), tuple(pts[1]), tuple(pts[0])]
+            out_ = (a + b) / 2
+            mesh("Lead lap", lead[(i * 2 + int(a.x > 0)) % 3], lip, [(0, 1, 2, 3) if newell(lip).dot(Vector((out_.x, 0, out_.z))) > 0 else (3, 2, 1, 0)])
+        sweep("Hip roll", ("steel", (0.5, 0.52, 0.56)), [tuple(a + Vector((0, 0.02, 0))), tuple(apex)], 0.045, 8)
+    mesh("Soffit", ("barnwood", (0.6, 0.52, 0.42)), [(-1.68, H + 0.115, -1.68), (1.68, H + 0.115, -1.68), (1.68, H + 0.115, 1.68), (-1.68, H + 0.115, 1.68)], [(0, 1, 2, 3)])
+    lathe("Roof vent", ("steel", (0.5, 0.52, 0.56)), (0, H + 1.05, 0), (0, H + 1.45, 0), [(0, 0.12), (0.4, 0.09), (0.5, 0.16), (0.75, 0.14), (1, 0.01)], 14, up=(1, 0, 0))
+    # Iron door swung right back against the outer wall.
+    with frame(-1.66, 0, -0.56, -pi / 2 - 1.45):
+        iron_ = ("enamel", (0.14, 0.2, 0.22))
+        box(iron_, 0.56, 1.09, 0, 1.08, 2.12, 0.035, 0.006, "Iron door")
+        for f in (-1, 1):
+            for y in (0.12, 1.09, 2.06):
+                box(iron_, 0.56, y, f * 0.024, 1.04, 0.11, 0.014, 0.003, "Door strap")
+                for i in range(8):
+                    bolt((0.1 + i * 0.13, y, f * 0.032), 0.014, (0, 0, f), rusty)
+            for x in (0.07, 1.05):
+                box(iron_, x, 1.09, f * 0.022, 0.09, 1.86, 0.01, 0.003, "Door stile")
+        for y in (0.35, 1.82):
+            roundbar((0, y - 0.09, 0), (0, y + 0.09, 0), 0.026, ironwork, n=8)
+        sweep("Hasp", ironwork, [(0.96, 1.2, -0.03), (0.96, 1.2, -0.08), (0.96, 1.05, -0.08), (0.96, 1.05, -0.03)], 0.012, 6, up=(1, 0, 0))
+        solid((0.56, 1.09, 0), (1.08, 2.12, 0.06))
+    # Shelves of cans at the back and down the north side.
+    for yaw, pos, w in [(-pi / 2, (1.34, 0, 0.0), 2.6), (0.0, (-0.12, 0, -1.34), 1.9)]:
+        with frame(*pos, yaw):
+            for x in (-w / 2 + 0.03, 0, w / 2 - 0.03):
+                box(pine, x, 0.85, 0.34, 0.05, 1.7, 0.05, 0.004, "Shelf post")
+            for y in (0.55, 1.15, 1.7):
+                box(pine, 0, y, 0.19, w, 0.035, 0.36, 0.005, "Shelf")
+                box(pine, 0, y + 0.06, 0.365, w, 0.035, 0.02, 0, "Shelf lip")
+                x = -w / 2 + 0.2
+                while x < w / 2 - 0.15:
+                    fuel_can(x, y + 0.018, 0.18, [(0.55, 0.1, 0.07), (0.2, 0.3, 0.2), (0.42, 0.44, 0.4)][int(abs(x) * 7 + y * 3) % 3])
+                    x += 0.38 + u(0, 0.14)
+            solid((0, 0.87, 0.19), (w, 1.74, 0.38))
+    drum(0.1, 0.95, (0.55, 0.1, 0.07))
+    turned(tinmetal, [(0.0, 0.0), (0.02, 0.0), (0.02, 0.1), (0.14, 0.24), (0.15, 0.26), (0.13, 0.24), (0.0, 0.11)], (0.1, 0.87, 0.95), 14, "Funnel")
+
+
+def fuel_can(x, y, z, col):
+    spec = ("enamel", col)
+    box(spec, x, y + 0.17, z, 0.17, 0.34, 0.26, 0.028, "Fuel can")
+    for f in (-1, 1):
+        box(spec, x + f * 0.087, y + 0.17, z, 0.006, 0.02, 0.19, 0, "Pressed rib", rot=Matrix.Rotation(0.9, 3, "X"))
+        box(spec, x + f * 0.087, y + 0.17, z, 0.006, 0.02, 0.19, 0, "Pressed rib", rot=Matrix.Rotation(-0.9, 3, "X"))
+    sweep("Can handle", spec, [(x, y + 0.33, z - 0.08), (x, y + 0.39, z - 0.06), (x, y + 0.39, z + 0.03), (x, y + 0.33, z + 0.05)], 0.012, 4, up=(1, 0, 0))
+    roundbar((x, y + 0.34, z + 0.085), (x, y + 0.385, z + 0.1), 0.026, tinmetal, n=10, label="Can cap")
+
+
 #--MAIN--
 tower()
 gallery()
@@ -2143,4 +2852,8 @@ lens()
 cottage()
 cottage_roof()
 cottage_rooms()
+engine_house()
+engine_roof()
+engine_room()
+oil_store()
 save("Light.blend", 46, (0, 0, 14))

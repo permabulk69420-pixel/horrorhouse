@@ -97,9 +97,9 @@ void fragment() {
     float lace = r3.b * .55 + r1.b * .45;
     float pulse = sin(TIME * .72 + world_pos.x * .11 + world_pos.z * .07 + r2.b * 2.5);
     float edge = s.x + .45 * pulse;
-    float foam = (1. - smoothstep(.25, .95, edge)) * smoothstep(.28, .52, lace + .18);
+    float foam = (1. - smoothstep(.1, .8, edge)) * smoothstep(.40, .62, lace + .12);
     float band = abs(s.x - 2.1 - 1.2 * pulse) / .8;
-    foam += (1. - smoothstep(.2, 1., band)) * smoothstep(.47, .62, lace) * .75;
+    foam += (1. - smoothstep(.2, 1., band)) * smoothstep(.50, .66, lace) * .6;
     foam += (1. - smoothstep(1.5, 8., s.x)) * smoothstep(.60, .74, lace) * (.4 + .5 * gloom);
     foam += smoothstep(.68, .93, crest * .55 + r2.b * .5) * smoothstep(.45, .66, lace) * (.12 + .95 * gloom) * smoothstep(5., 12., s.x);
     foam = clamp(foam, 0., 1.) * mix(.35, 1., s.z);

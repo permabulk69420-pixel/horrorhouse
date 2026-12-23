@@ -55,7 +55,9 @@ void fragment() {
 
     // Turf lies on anything flat enough up top, and hangs on in tufts on the upper ledges.
     float ragged = (stone.g - .3) * .9;
-    float turfed = smoothstep(.70, .86, n.y - ragged * .5 - .55 * paint.b) * smoothstep(-6., -1.5, p.y + ragged * 6.);
+    // Near the top it rolls right over the lip.
+    float steep = mix(.72, .50, smoothstep(-.5, 2.2, p.y));
+    float turfed = smoothstep(steep, steep + .15, n.y - ragged * .45 - .34 * paint.b) * smoothstep(-6., -1.5, p.y + ragged * 6.);
     float pebbled = smoothstep(.72, .88, n.y + (stone.g - .32) * .4) * (1. - smoothstep(-10.7, -9.7, p.y));
     vec3 tex = stone;
     float rocky = 1.;

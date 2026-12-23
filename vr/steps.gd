@@ -21,10 +21,13 @@ const SOUNDS := [
         preload("audio/steps/gravel_7.ogg"), preload("audio/steps/gravel_8.ogg"), preload("audio/steps/gravel_9.ogg"),
         preload("audio/steps/gravel_10.ogg"), preload("audio/steps/gravel_11.ogg")],
 ]
+# The middle of the lane every 4 m from z = 128. See tools/coast.py.
+const LANE := [0.0, 0.02, 0.21, 0.54, 0.98, 1.5, 2.62, 4.54, 6.69, 8.53, 9.5, 9.83, 10.11, 10.32, 10.45, 10.5, 9.88, 8.33, 6.33, 4.34, 2.66, 0.71, -1.14, -2.33, -2.49, -2.38, -2.21, -2.0, -1.69, -1.24, -0.66, 0.0]
 const LEVEL_DB := [-11., -12., -12., -13., -12.]
 
 @onready var walker: CharacterBody3D = get_parent()
 var map: Image
+var ways: Image
 var travelled := 0.
 var last := Vector3.INF
 var left := false
@@ -42,6 +45,8 @@ func _ready() -> void:
 
 ## What the given point stands on.
 func surface(at: Vector3) -> int:
+    if at.z > 128. and at.x > -110.:
+        return _coast(at)
     var uv := (Vector2(at.x, at.z) + OFFSET) / SPAN
     if uv.x < 0. or uv.y < 0. or uv.x >= 1. or uv.y >= 1.:
         return HARD
@@ -59,6 +64,33 @@ func surface(at: Vector3) -> int:
     if at.y > -.35:
         return WOOD
     return GRAVEL if texel.b > .45 else GRASS
+
+## The lane to Morrow Head, the station and the shore.
+func _coast(at: Vector3) -> int:
+    if at.y < -10.9 or at.x < -28.8 and at.y < 4.1:
+        var stairs := at.y > -11.75 and at.x < -28.8 and at.z > 264. and at.z < 295.
+        var jetty := at.x < -43. and at.z > 270.5 and at.z < 277.5 and at.y > -11.95
+        var shed := absf(at.x + 36.5) < 4.2 and absf(at.z - 287.) < 3.1
+        return WOOD if stairs or jetty or shed else GRAVEL
+    # Cottage: boards in the sitting room and bedroom, flags in the rest.
+    var home := Vector2(at.x + 12.5, at.z - 275.)
+    if absf(home.x) < 6.4 and absf(home.y) < 3.7:
+        return WOOD if home.x < -1.67 else HARD
+    if absf(at.x - 31.5) < 4.9 and absf(at.z - 297.) < 3.4 or absf(at.x - 19.) < 1.6 and absf(at.z - 303.5) < 1.6:
+        return HARD
+    if at.z < 243.:
+        var k := clampf((at.z - 128.) / 4., 0., LANE.size() - 1.01)
+        if absf(at.x - lerpf(LANE[int(k)], LANE[int(k) + 1], k - floorf(k))) < 3.3:
+            return HARD
+    if at.z < 196.:
+        return GRASS
+    if not ways:
+        ways = preload("res://art/ways.png").get_image()
+        if ways.is_compressed():
+            ways.decompress()
+    var x := clampi(int((at.x + 92.) / 184. * ways.get_width()), 0, ways.get_width() - 1)
+    var z := clampi(int((at.z - 196.) / 160. * ways.get_height()), 0, ways.get_height() - 1)
+    return GRAVEL if ways.get_pixel(x, z).r > .4 else GRASS
 
 func _physics_process(delta: float) -> void:
     var here := walker.global_position

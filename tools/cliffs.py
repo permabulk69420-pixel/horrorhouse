@@ -64,7 +64,9 @@ def solid():
     land = c.inside(gx, gz)
     top = c.ground(gx, gz)
     # The turf rolls over the lip.
-    top = top - 1.1 * np.exp(-np.clip(land, 0, 20) / 1.1)
+    # The stairs down to the cove need a level edge to land on.
+    landing = np.exp(-(((gx + 29.2) / 2.4) ** 2 + ((gz - 292.6) / 2.6) ** 2) ** 2)
+    top = top - 1.1 * (1 - landing) * np.exp(-np.clip(land, 0, 20) / 1.1)
     # How far the foot of the cliff is cut back beneath its top. Most at the point.
     tip = np.exp(-(((gx - 11) / 30) ** 2 + ((gz - 343) / 17) ** 2) ** 1.7)
     cove = np.exp(-(((gx + 33) / 15) ** 2 + ((gz - 279) / 22) ** 2) ** 2)
@@ -105,11 +107,14 @@ def solid():
         void = smin(void, d, 1.5)
     f = smax(f, -(void + lumps * 0.5 + courses * 0.25 + big * 0.55 + small * 0.28), 0.45)
     # Fallen rock and the wave-cut platform along the foot.
-    away, _ = c.along(c.LEDGE, gx, gz)
-    shelf = np.maximum(away[:, None, :] - 1.9, Y - c.WALK) - np.clip(noise((nx, nz), 5), -0.4, 1.4)[:, None, :] * 0.5
+    away, run = c.along(c.LEDGE, gx, gz)
+    # It comes up out of the shingle over the first few metres.
+    walk = c.WALK - 0.42 * (1 - c.step(0, 4.5, run))
+    walk = walk[:, None, :]
+    shelf = np.maximum(away[:, None, :] - 1.9, Y - walk) - np.clip(noise((nx, nz), 5), -0.4, 1.4)[:, None, :] * 0.5
     f = smin(f, shelf, 0.35)
     # Headroom along that walk, clear of rock, with a flat floor.
-    clear = np.maximum(away[:, None, :] - 1.15, np.maximum(c.WALK + 0.02 - Y, Y - c.WALK - 2.7))
+    clear = np.maximum(away[:, None, :] - 1.15, np.maximum(walk + 0.02 - Y, Y - walk - 2.7))
     f = np.maximum(f, -clear)
     # The cove floor.
     sand = c.beach(gx, gz)

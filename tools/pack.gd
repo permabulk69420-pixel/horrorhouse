@@ -200,7 +200,9 @@ func _initialize():
         var flat := PackedFloat32Array(ground[1])
         points.resize(flat.size() / 3)
         for i in points.size():
-            points[i] = Vector3(flat[i*3], flat[i*3+1], flat[i*3+2])
+            # Godot's front faces run clockwise. Solid only from the front.
+            var j: int = i - i % 3 + [0, 2, 1][i % 3]
+            points[j] = Vector3(flat[i*3], flat[i*3+1], flat[i*3+2])
         hull.shape = ConcavePolygonShape3D.new()
         hull.shape.set_faces(points)
     var halos = child(estate,MeshInstance3D.new(),"Halos")
