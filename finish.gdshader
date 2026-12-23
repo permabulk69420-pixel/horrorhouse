@@ -7,6 +7,7 @@ uniform sampler2D irradiance_day : repeat_disable, filter_linear;
 uniform vec3 gain;
 uniform float polish;
 uniform int mode;
+uniform bool plaza;
 varying vec3 world_pos;
 varying vec3 day_color;
 #include "res://daylight.gdshaderinc"
@@ -65,7 +66,7 @@ void fragment(){
     col *= flash_tint();
     // Low ground mist outside only. No distance haze down interior corridors.
     float low_mist = (1.-smoothstep(-.59,-.12,world_pos.y))*smoothstep(5.,28.,d);
-    float fog = max(low_mist*.49,smoothstep(27.,64.,d));
+    float fog = max(low_mist*.49,plaza ? smoothstep(35.,87.,d) : smoothstep(27.,64.,d));
     // The existing night bake is independent of scene lights. Only the
     // handheld spot adds diffuse light, with its own cone and shadow map.
     EMISSION = mix(col,mist,fog) * exposure;

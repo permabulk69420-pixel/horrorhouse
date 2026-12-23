@@ -7,6 +7,7 @@ uniform sampler2D irradiance_day : repeat_disable, filter_linear;
 uniform sampler2D relief : repeat_enable, filter_linear_mipmap;
 uniform vec3 gain;
 uniform bool forecourt;
+uniform bool plaza;
 varying vec3 world_pos;
 varying vec3 day_color;
 #include "res://daylight.gdshaderinc"
@@ -56,10 +57,19 @@ void fragment() {
             + streak(vec3(6.67,4.98,11.74)-p,ray,.89)
             + streak(vec3(-3.51,4.98,11.74)-p,ray,1.25));
         gloss *= cover;
+    } else if(plaza && world_pos.x < 420.) {
+        // Suncrest faces west. The two canopy tubes and the tall fins above
+        // them make broken streaks across the wet crossing and approach.
+        vec3 p = world_pos - vec3(420.,-.6,54.);
+        vec3 lamps = vec3(.19,.71,.96) * (streak(vec3(-6.,6.2,4.)-p,ray,1.38)
+            + streak(vec3(-6.,6.2,-4.)-p,ray,1.38));
+        lamps += vec3(1.,.44,.13) * (streak(vec3(-9.,7.,0.)-p,ray,2.)
+            + streak(vec3(-4.4,10.2,10.)-p,ray,2.8) + streak(vec3(-4.4,10.2,-10.)-p,ray,2.8));
+        gloss += lamps * (.65 + .55*wet);
     }
     float d = length(VERTEX);
     float low_mist = (1.-smoothstep(-.59,-.12,world_pos.y))*smoothstep(5.,28.,d);
     vec3 shine = base + gloss*(.114+.25*wet+1.12*water)*(.46+.54*rim);
-    EMISSION = mix(shine*flash_tint(),mist,max(low_mist*.49,smoothstep(27.,64.,d))) * exposure;
+    EMISSION = mix(shine*flash_tint(),mist,max(low_mist*.49,plaza ? smoothstep(35.,87.,d) : smoothstep(27.,64.,d))) * exposure;
     ALBEDO = tex*gain;
 }

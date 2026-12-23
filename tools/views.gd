@@ -78,6 +78,17 @@ func run():
         "outbound":[Vector3(0,1.05,29.6),Vector3(0,1.343,44.5)],
         "turn":[Vector3(0,1.05,66.1),Vector3(1.268,1.456,79.8)],
         "junction":[Vector3(-2,1.05,80.48),Vector3(-18,1.649,79.43)],
+        "east":[Vector3(124,1.04,58),Vector3(144,2,45)],
+        "pylon":[Vector3(331,1.04,53),Vector3(356,6,60)],
+        "suncrest":[Vector3(386,1.04,61),Vector3(419,6.6,51)],
+        "carpark":[Vector3(372,1.04,74),Vector3(418,4.64,55)],
+        "trolleys":[Vector3(390,1.04,69),Vector3(396,1.88,72)],
+        "plaza":[Vector3(398,1.04,41),Vector3(418,5.73,54)],
+        "shutters":[Vector3(410,1.04,51),Vector3(418,2.13,54)],
+        "shops":[Vector3(406,1.04,73),Vector3(421,3.3,83)],
+        "loading":[Vector3(490,1.04,39),Vector3(475,3.26,53)],
+        "firestairs":[Vector3(424,1.04,118),Vector3(444,3.9,105)],
+        "roof":[Vector3(420.56,11.54,73),Vector3(391,1.8,61)],
         "bend":[Vector3(-100,1.05,93.34),Vector3(-115,1.22,104)],
         "bridge":[Vector3(-157,1.045,118.32),Vector3(-176,1.22,115.4)],
         "arrival":[Vector3(-341,1.04,198.1),Vector3(-383,3.71,193)],
@@ -95,6 +106,13 @@ func run():
     views.merge(outside)
     camera.far=95.
     var args := OS.get_cmdline_user_args()
+    if args.has("--night"):
+        args.remove_at(args.find("--night"))
+        var weather: Weather = scene.get_node("Weather")
+        weather.set_process(false)
+        weather.minutes = 22. * 60.
+        weather.wet = 1.
+        weather._apply(0.)
     var compare := args.has("--tree-cost")
     if compare:
         args.remove_at(args.find("--tree-cost"))

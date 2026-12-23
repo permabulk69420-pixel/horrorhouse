@@ -77,7 +77,8 @@ func material(key):
         return m
     if key in ["electric","fault"]:
         m.shader = load("res://tube.gdshader")
-        m.set_shader_parameter("surface",load("res://art/brands.jpg"))
+        var sheet := "suncrest" if district == "suncrest" else "brands"
+        m.set_shader_parameter("surface",load("res://art/"+sheet+".jpg"))
         m.set_shader_parameter("failing",key == "fault")
         surfaces[key] = m
         return m
@@ -98,6 +99,8 @@ func material(key):
     else:
         m.shader = load("res://finish.gdshader")
         m.set_shader_parameter("mode",1 if key=="glow" else (2 if key=="glass" else 0))
+    if district == "suncrest":
+        m.set_shader_parameter("plaza", true)
     if key == "labels": tex = "brands"
     if key == "iron": tex = "steel"
     if key in ["gilt","porcelain","crystal"]: tex = "ivory" if key != "gilt" else "steel"
@@ -118,6 +121,8 @@ func _initialize():
         lightmap = district + "_light"
     file = FileAccess.open("res://tools/cache/"+district+".bin",FileAccess.READ)
     estate.name = district.capitalize()
+    if district in ["east", "suncrest"]:
+        estate.set_meta("probes", load("res://vr/"+district+"_light.png"))
     meta = read_meta()
     var groups: Array = []
     if district == "estate":

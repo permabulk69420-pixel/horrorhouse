@@ -1,4 +1,4 @@
-"""Build three independent chunks in world space for the route to Rook Fuel."""
+"""Build the crossroads, roads to Rook Fuel and Suncrest, and the petrol station."""
 
 import json
 import sys
@@ -23,6 +23,7 @@ g.materials.update(
     enamel=(1.79, (1.063, 1.057, 1.139), 0.16),
     shutter=(2.4, (0.832, 0.95, 1.091), 0.127),
     shale=(3.51, (1.093, 1.219, 1.356), 0.012),
+    shops=(1, g.white, 0.083),
     labels=(1, (1.011, 1.02, 1.061), 0.083),
     electric=(1, g.white, 0),
     fault=(1, g.white, 0),
@@ -100,7 +101,11 @@ def sign(txt, x, z, angle, w=2.77, h=1.36, y=2.18):
         for s in [-1, 1]:
             g.box("steel", s * w * 0.286, y * 0.5, 0, 0.076, y, 0.094, rust, skip="u")
         g.box("enamel", 0, y, 0, w + 0.061, h + 0.067, 0.093, rust, density=0.65)
-        g.picture("labels", 0, y, 0.05, w, h, g.white, rect(txt))
+        if txt in ("shops", "east_home"):
+            v = 0.5 if txt == "east_home" else 0
+            g.picture("shops", 0, y, 0.05, w, h, g.white, (0.01, v + 0.01, 0.99, v + 0.49))
+        else:
+            g.picture("labels", 0, y, 0.05, w, h, g.white, rect(txt))
         g.collision((0, y * 0.5, 0), (w, y + h, 0.174))
 
 
@@ -312,12 +317,12 @@ def approach():
         lamp(-3.348, 45.586, pi / 2)
         lamp(4.417, 70.334, -pi * 0.5)
         lamp(-18.532, 85.3, pi)
-        sign("fuel", 2.987, 72.865, pi)
+        sign("fuel", -2.987, 72.865, pi)
+        sign("shops", 2.987, 72.865, pi)
+        sign("east_home", 11.52, 74.518, pi / 2)
         sign("home", -9.39, 74.518, -pi / 2)
-        barrier(23.47, 80, -pi / 2)
-        # The way south to the sea stays open. These four draws once set its barrier.
-        for i in range(4):
-            u(-0.123, 0.123)
+        for z in (73.516, 87.522):
+            fence((34, z), (48, 72.917 if z < 80 else 87.083))
         # An old letterbox marks the turn home.
         with g.local(-3.951, 0, 68.652, -0.144):
             g.box("barnwood", 0, 0.558, 0, 0.125, 1.116, 0.12, wood, True)
@@ -326,9 +331,8 @@ def approach():
             g.box("enamel", 0.236, 1.416, 0, 0.044, 0.48, 0.042, orange)
             g.box("enamel", 0.236, 1.586, 0.064, 0.044, 0.142, 0.172, orange)
         for i in range(12):
-            forest(u(27, 46), u(72, 89), u(11, 23))
-            # Old overgrowth on the closed road, cleared. The draws keep every other tree in place.
-            u(-9, 9), u(107, 126), u(11, 21)
+            forest(u(31, 46), u(48, 70), u(11, 23))
+            forest(u(36, 46), u(91, 117), u(11, 21))
         for i in range(30):
             forest(u(-71, -31), r.choice([u(42, 71), u(90, 116)]), u(11, 24))
         for i in range(421):
@@ -464,20 +468,27 @@ bends = [
 ]
 
 
-def lane(t):
-    for (a, b, m), (c, d, n) in zip(bends, bends[1:]):
+# Both roads are modelled towards local -X. The east one is turned about the junction.
+east_bends = [
+    (48, 80, 0),
+    (92, 83, .24),
+    (150, 117, .28),
+    (195, 116, -.33),
+    (239, 91, -.12),
+    (292, 106, .19),
+    (336, 106, 0),
+]
+
+
+def lane(t, profile):
+    for (a, b, m), (c, d, n) in zip(profile, profile[1:]):
         if a <= t <= c:
             v = (t - a) / (c - a)
             k = 3 * (d - b) / (c - a) - 2 * m - n
             f = m + n - 2 * (d - b) / (c - a)
             z = b + (t - a) * (m + v * (k + v * f))
             return z, m + v * (2 * k + v * 3 * f)
-    return (80 if t < 72 else 199), 0.0
-
-
-def roadside(t, s):
-    z, m = lane(t)
-    return -t, z + s * sqrt(1 + m * m)
+    raise ValueError(t)
 
 
 def bridge():
@@ -497,7 +508,18 @@ def bridge():
                     g.box("steel", 0, 2.82, 0, 0.411, 0.173, 0.414, rust)
 
 
-def cutting():
+def east():
+    with g.local(0, 0, 160, pi):
+        cutting(eastern=True)
+
+
+def cutting(eastern=False):
+    profile = east_bends if eastern else bends
+
+    def roadside(t, s):
+        z, m = lane(t, profile)
+        return -t, z + s * sqrt(1 + m * m)
+
     # Short road panels share vertices along each cross section. The lane sits
     # on a flat collision surface. Beyond the rails the banks rise, then recede.
     def track(t, d, h=0):
@@ -516,13 +538,14 @@ def cutting():
             (45, 6.74 + level * 2.46 + jag),
         ]
 
-    # The road runs monotonically west. Each piece has its own rendering bounds.
-    stops = [72, 106, 139, 171, 203, 236, 267, 297, 326, 355]
-    last = (-71.8, 86.36)
+    # Each piece has its own rendering bounds.
+    stops = range(48, 337, 32) if eastern else [72, 106, 139, 171, 203, 236, 267, 297, 326, 355]
+    near_oaks = (1, 3, 5, 7) if eastern else (0, 2, 3, 4, 6, 7, 8)
+    last = (-26, 73.64) if eastern else (-71.8, 86.36)
     for index, (start, end) in enumerate(zip(stops, stops[1:])):
         with g.local(name="Bend%d" % index):
             run = end - start
-            z = lane((start + end) / 2)[0]
+            z = lane((start + end) / 2, profile)[0]
             g.collision((-(start + end) / 2, -0.28, z), (run, 0.56, 104))
             for i in range(12):
                 a = start + i * run / 12
@@ -567,25 +590,26 @@ def cutting():
                         )
                         forest(*roadside(u(a, b), s * u(9.3, 18.7)), u(12.31, 23.94))
                     forest(*roadside(u(a, b), s * u(18, 36)), u(14.41, 28.3))
-            point = roadside(end - 0.35, 6.228)
+            point = roadside(end - 0.35, -6.228 if eastern else 6.228)
             power_line([last, point], continuation=True)
             last = point
             if index in (0, 2, 4, 6, 8):
                 side = 1 if index % 4 == 0 else -1
                 x, p = roadside(start + 11.62, side * 5.487)
                 lamp(x, p, pi if side == 1 else 0)
-            if index in (0, 2, 3, 4, 6, 7, 8):
+            if index in near_oaks:
                 with g.local(name="OakRoad%d" % index):
                     forest(
                         *roadside(start + 18.54, (-1 if index % 2 else 1) * 8.46), u(12.79, 16.542), index
                     )
-    bridge()
+    if not eastern:
+        bridge()
 
 
 if __name__ == "__main__":
     target = sys.argv[1]
     with g.local(y=FLOOR):
-        {"station": station, "approach": approach, "cutting": cutting}[target]()
+        {"station": station, "approach": approach, "cutting": cutting, "east": east}[target]()
     if target == "station":
         write_spots(target)
     write(district=target, size=2048, density_scale=23 if target == "station" else 22)

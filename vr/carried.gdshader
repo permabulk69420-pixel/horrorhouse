@@ -6,6 +6,9 @@ uniform sampler2D cutting : filter_linear, repeat_disable;
 uniform sampler2D station : filter_linear, repeat_disable;
 uniform sampler2D rooms : filter_linear, repeat_disable;
 uniform sampler2D headland : filter_linear, repeat_disable;
+// These two fields load with the scenery. Night and day occupy successive Y slices.
+global uniform sampler2D east_probes : filter_linear, repeat_disable;
+global uniform sampler2D suncrest_probes : filter_linear, repeat_disable;
 // The same probes for an overcast day.
 uniform sampler2D approach_day : filter_linear, repeat_disable;
 uniform sampler2D cutting_day : filter_linear, repeat_disable;
@@ -46,11 +49,22 @@ mat4 field(sampler2D atlas, vec3 p, vec3 cells) {
         vec4((irradiance(atlas,uv,f,3.,h)*255.-128.)/128.,0.));
 }
 
+void both_times(sampler2D atlas, vec3 p, vec3 cells, out mat4 night, out mat4 day) {
+    p.y = clamp(p.y, 0., cells.y-1.001);
+    vec3 total = vec3(cells.x, 2.*cells.y, cells.z);
+    night = field(atlas, p, total);
+    day = field(atlas, p + vec3(0., cells.y, 0.), total);
+}
+
 void vertex() {
     vec3 p = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
     mat4 light;
     mat4 day;
-    if(p.z > 200. && p.x > -110.) {
+    if(p.x >= 336.) {
+        both_times(suncrest_probes, .5*(p-vec3(336.,-2.,-30.)), vec3(84.,9.,84.), light, day);
+    } else if(p.x >= 48. && p.z < 130.) {
+        both_times(east_probes, p-vec3(48.,-1.,24.), vec3(288.,4.,72.), light, day);
+    } else if(p.z > 200. && p.x > -110.) {
         light = field(headland, p+vec3(80.,15.,-200.), vec3(142.,28.,150.));
         day = field(headland_day, p+vec3(80.,15.,-200.), vec3(142.,28.,150.));
     } else if(p.x < -355.) {

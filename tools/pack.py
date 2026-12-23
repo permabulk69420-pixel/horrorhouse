@@ -55,6 +55,11 @@ def probe_grid(district):
         y, z, x = np.mgrid[-15:13, 200:350, -80:62] * 2
     elif district == "cutting":
         y, z, x = np.mgrid[-1:3, 50:230, -356:-70] * 2
+    elif district == "east":
+        y, z, x = np.mgrid[-1:3, 24:96, 48:336] * 2
+    elif district == "suncrest":
+        # Two-metre spacing includes the full height of the shopping centre.
+        y, z, x = np.mgrid[-2:16:2, -30:138:2, 336:504:2] * 2
     elif district == "station":
         y, z, x = np.mgrid[-2:16, 270:430, -896:-704]
     else:
@@ -63,7 +68,7 @@ def probe_grid(district):
     return points, x.shape
 
 
-def save_probes(field, shape, path):
+def probe_tiles(field, shape):
     """Four horizontal tiles hold the mean and the three signed gradients. Stack
     XZ slices vertically for filtering in the Compatibility renderer."""
     field = field.reshape(6, -1, shape[2], 3)
@@ -71,7 +76,7 @@ def save_probes(field, shape, path):
     for i in range(3):
         tiles.append(128 + (field[i] - field[i + 3]) * 64)
     atlas = np.clip(np.rint(np.concatenate(tiles, axis=1)), 0, 255).astype(np.uint8)
-    Image.fromarray(atlas).save(path)
+    return atlas
 
 
 def moving_light(calc, district):
@@ -105,8 +110,14 @@ def moving_light(calc, district):
     reflected = field(day)
     night, day = calc(samples, field=reflected)
     name = "room" if district == "estate" else district
-    save_probes(night, shape, f"vr/{name}_light.png")
-    save_probes(day, shape, f"vr/{name}_day.png")
+    night_tiles = probe_tiles(night, shape)
+    day_tiles = probe_tiles(day, shape)
+    if district in ("east", "suncrest"):
+        # Two times of day in one sampler. The section owns this texture.
+        Image.fromarray(np.vstack((night_tiles, day_tiles))).save(f"vr/{name}_light.png")
+    else:
+        Image.fromarray(night_tiles).save(f"vr/{name}_light.png")
+        Image.fromarray(day_tiles).save(f"vr/{name}_day.png")
     log("moving light", len(points), "probes,", int(ok.sum()), "open")
     return keep
 

@@ -1,6 +1,6 @@
 # Morrow House
 
-A country estate and a roadside petrol station at night for Meta Quest 3, built in Godot 4.7.2. Start inside the iron gate. Follow the porch lights to the Victorian house or head out to the main road.
+A country estate, petrol station, lighthouse and shopping centre for Meta Quest 3, built in Godot 4.7.2. Start inside the iron gate. Follow the porch lights to the Victorian house or walk out to the crossroads. Turn left for Suncrest, right for Rook Fuel or continue straight to Morrow Head.
 
 ![Approach from the driveway, captured in Godot](docs/approach.jpg)
 
@@ -36,13 +36,23 @@ The avatar uses the Touch controllers. As described in [Godot’s OpenXR action 
 
 The Rill light follows its model’s `Beam_Origin` with a 23° half-angle and a 15 m falloff limit. The light and model disappear together on tracking loss or when switching props. The two pickups use arcade effects with unlimited shots. Their shots damage the test zombie at Rook Fuel, and so does a fast swing of the Kestrel machete.
 
+## Suncrest Shopping Centre · v0.17
+
+Leave the estate and turn **left at the Suncrest 400 m sign**. Follow the bends to the tall directory, then cross the car park to the curved canopy. The route from spawn to the doors measures 488 m. Allow about four minutes on foot or a minute and a half at a sprint.
+
+![Suncrest from the car park, captured in Godot](docs/suncrest.jpg)
+
+The centre is closed. Walk along the covered shopfronts past Palace 6 on the right and turn the corner to find the yellow-railed **Roof Access** stair. All three flights lead to the flat roof. The service lane continues around the back past the loading bays and returns on the supermarket side. Cars and trolleys are scenery. There is no interior or scene transition yet.
+
+[Overhead layout with fog hidden](docs/suncrest-plan.jpg) · [Exterior tour](docs/suncrest-tour.jpg) · [After dark](docs/suncrest-night.jpg) · [View from the roof](docs/suncrest-roof.jpg)
+
 ## Rook Fuel
 
 Turn around at spawn, walk through the open iron gate and take the right turn marked **Petrol 400 m**. Follow the bends to the neon price sign. The forecourt is 492 m from spawn, about 4 minutes 15 seconds at full walking speed. On the way back, turn left at the Morrow Estate sign.
 
 A test zombie shambles in from the edge of the lot while you are at the servo, one at a time. Two Jackal shots or three Kite shots drop it, and a head shot counts for more. Another one comes a few seconds after the body clears. Its scratch takes a quarter of your health, shown as a red edge that fades as you recover; at zero the view goes black and you get up again with the zombie gone. Its voice comes from artisticdude's CC0 pack. `tools/zombie.py` retargets Quaternius's CC0 zombie walk, scratch, hits and death from `art_source/quaternius` onto `art_source/Wayfarer.glb`, and `tools/zombie_test.gd` checks the spawn, pathfinding, attack and respawn.
 
-Explore the pump islands, enter the shop and walk between the shelves to reach the stockroom. A back passage connects it to the repair bay. This first route is walkable both ways. The other roads are barricaded. There is no loot, fast travel or day timer yet.
+Explore the pump islands, enter the shop and walk between the shelves to reach the stockroom. A back passage connects it to the repair bay.
 
 ![Rook Fuel at night, including the wet forecourt, shop, repair bay and country road in Godot](docs/rook.jpg)
 
@@ -66,7 +76,7 @@ The 21 doors stand open on separate hinge nodes. The walkthrough has no inventor
 
 ## Run and build
 
-The four baked scenes and all textures are committed. Desktop development only needs Godot 4.7.2. Run `godot --headless --xr-mode off --import` once, then `godot --xr-mode off`. Use WASD and mouse, or left and right arrows to turn. Escape frees the pointer and a click captures it again.
+The seven baked scenes and all textures are committed. Desktop development only needs Godot 4.7.2. Run `godot --headless --xr-mode off --import` once, then `godot --xr-mode off`. Use WASD and mouse, or left and right arrows to turn. Escape frees the pointer and a click captures it again.
 
 The [workflow](.github/workflows/quest.yml) builds on pushes to main and manual runs. For a local Linux build, put Godot on PATH, install the matching Android export templates and configure the Android SDK and JDK paths in Godot's editor settings. Set `JAVA_HOME` to JDK 17 and `ANDROID_HOME` to an SDK with Android 36, build tools 36.1.0 and platform tools. Run `bash tools/quest.sh`. It installs the pinned OpenXR Vendors plugin with a SHA-256 check, tests the scene, exports the ARM64 Gradle build, verifies the signature and checks the packaged assets and manifest. The output is `build/MorrowHouse.apk`. The first Gradle build needs network access. Godot's three `GODOT_ANDROID_KEYSTORE_RELEASE_*` environment variables can supply a persistent signing identity.
 
@@ -75,11 +85,15 @@ To test the imported scene, run the command below. It walks the routes with the 
 ```sh
 godot --headless --xr-mode off --fixed-fps 72 --script tools/walk_test.gd
 godot --headless --xr-mode off --fixed-fps 72 --script tools/road_test.gd
+godot --headless --xr-mode off --fixed-fps 72 --script tools/suncrest_test.gd
+godot --headless --xr-mode off --fixed-fps 72 --script tools/coast_test.gd
 ```
 
 The road test walks from the gate through the shop, stockroom and garage and back. It checks that the estate and station are released at opposite ends and the estate visibility table is restored on return.
 
-On a machine with a display, `godot --xr-mode off --audio-driver Dummy --script tools/views.gd -- gate stair parlour` writes PNGs under /tmp. Omit the arguments after the script name to capture all views.
+The Suncrest test crosses both streaming boundaries, checks rain cover and the closed doors, drops gear on the roof, circles the loading yard and crosses two parking aisles. On the return trip it checks that the centre and its lighting probes have been released.
+
+On a machine with a display, `godot --xr-mode off --audio-driver Dummy --script tools/views.gd -- gate stair parlour` writes PNGs under /tmp. For Suncrest, use `-- turn east pylon carpark plaza suncrest shutters trolleys shops firestairs loading roof`. Add `--night` after the separator to capture the same views at 22:00 on wet ground. Omit the arguments after the script name to capture all views.
 
 ## Avatar assets and poses
 
@@ -103,9 +117,26 @@ The eight asset collections are the editable source. Their collection offsets ma
 
 Save edits to the Blender file and run `bash tools/bake.sh` to rebuild the estate. The exported game uses the baked scene, so the Blender file stays out of the APK.
 
+## Suncrest artwork
+
+The centre is built in metres around (420, −0.6, 54). In `tools/suncrest.py` positive local Z points out of the front doors towards the road and positive X points towards the cinema. The solid main block measures 104 × 56 m. Its roof is 10.5 m above the pavement. `tools/carpark.py` builds the vehicles, trolleys and litter. `tools/suncrest_art.py` draws the shop signs, posters and direction signs with DejaVu fonts.
+
+To rebuild just the new route after exporting the oak library and compiling the Embree baker as in `tools/bake.sh`, run the following from the repository root.
+
+```sh
+python3 tools/suncrest_art.py
+python3 tools/roads.py approach
+python3 tools/roads.py east
+python3 tools/suncrest.py
+godot --headless --xr-mode off --import
+for area in approach east suncrest; do
+    godot --headless --xr-mode off --script tools/pack.gd -- "$area"
+done
+```
+
 ## Station and road artwork
 
-Open [Rook.blend](art_source/Rook.blend) in Blender 4.3 with its linked textures in `../art`. Save collection edits there and run `bash tools/bake.sh` to rebuild all four scenes. Running `tools/rook.py` in Blender recreates the original source and overwrites manual edits.
+Open [Rook.blend](art_source/Rook.blend) in Blender 4.3 with its linked textures in `../art`. Save collection edits there and run `bash tools/bake.sh` to rebuild all seven scenes. Running `tools/rook.py` in Blender recreates the original source and overwrites manual edits.
 
 - `tools/blendkit.py` contains the modelling helpers shared with the barn. `tools/export_carriage.py` exports the evaluated collections. `tools/roads.py` places the station and builds the road, cuttings, verges and lighting.
 - `tools/dispenser.py` builds the fuel dispenser as one **Dispenser** collection, which stands behind the yard in Rook.blend. The four pumps on the islands are instances of it, so an edit to that collection changes all four. `tools/ute.py`, `tools/stock.py` and `tools/garage.py` model the ute, the shop stock and the repair bay and yard fittings. The exporter expands collection instances and keeps Blender's split normals on smooth-shaded faces.
@@ -140,7 +171,7 @@ Edit the collections in Blender 4.3 and run `bash tools/bake.sh` from the projec
 
 ## Room and floor visibility
 
-`world.gd` streams four areas as you travel. The estate and approach start loaded, then the road cutting loads before the junction. The estate and approach unload before the station loads. At Rook Fuel only the station and adjoining cutting remain, along with shared assets, player and lighting probes. Background loading starts ahead of the camera and separate load and unload thresholds keep the scenes stable when you turn around.
+`world.gd` streams seven areas. Only the estate and approach start loaded. At the crossroads the west cutting leads to Rook Fuel, the east road to Suncrest and the south lane to Morrow Head. The eastern seams are at X = 48 m and X = 336 m. Suncrest starts loading at X = 226 m, after the estate and approach have unloaded. Returning west releases the centre at X = 206 m. Each eastern area carries its own combined day and night probes for moving objects. The camera still clips at 95 m.
 
 While the estate is loaded, a second visibility grid with 2 m cells covers the exit road. Solid wall and floor sections hide groups of meshes, including furniture on other floors. The bake leaves windows, doorways, arches and the stairwell open to sightlines. It accounts for the full swing of each door. If a group might be visible, the renderer keeps it. Collision and sound stay active.
 

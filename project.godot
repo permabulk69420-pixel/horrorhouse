@@ -65,3 +65,11 @@ beacon={
 "type": "vec4",
 "value": Vector4(1, 0, 0, 0)
 }
+east_probes={
+"type": "sampler2D",
+"value": ""
+}
+suncrest_probes={
+"type": "sampler2D",
+"value": ""
+}

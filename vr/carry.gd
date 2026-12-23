@@ -164,7 +164,8 @@ func store(index: int) -> void:
 
 func tick(delta: float) -> void:
     quiet = maxf(0., quiet - delta)
-    if owner_hand == -1 and (global_position.y < -2. or global_position.x < -458. or global_position.x > 49. or
+    # The east end of the playable area is the fence behind Suncrest's loading bays.
+    if owner_hand == -1 and (global_position.y < -2. or global_position.x < -458. or global_position.x > 494. or
             global_position.z < -59.1 or global_position.z > 244.):
         global_transform = home
         linear_velocity = Vector3.ZERO

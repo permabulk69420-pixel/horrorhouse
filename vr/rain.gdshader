@@ -19,12 +19,16 @@ uniform sampler2D shelter_approach : filter_nearest, repeat_disable;
 uniform sampler2D shelter_cutting : filter_nearest, repeat_disable;
 uniform sampler2D shelter_station : filter_nearest, repeat_disable;
 uniform sampler2D shelter_headland : filter_nearest, repeat_disable;
+uniform sampler2D shelter_east : filter_nearest, repeat_disable;
+uniform sampler2D shelter_suncrest : filter_nearest, repeat_disable;
 // x, z of the map's corner, then its width and depth in metres.
 uniform vec4 rect_room = vec4(0.);
 uniform vec4 rect_approach = vec4(0.);
 uniform vec4 rect_cutting = vec4(0.);
 uniform vec4 rect_station = vec4(0.);
 uniform vec4 rect_headland = vec4(0.);
+uniform vec4 rect_east = vec4(0.);
+uniform vec4 rect_suncrest = vec4(0.);
 varying float shown;
 
 float roof(sampler2D map, vec4 rect, vec2 xz, float scale, float base) {
@@ -45,6 +49,9 @@ void vertex() {
     if (eye.z > 196. && eye.x > -110.) {
         // The headland drops to the beach, so its map covers more height in coarser steps.
         top = max(roof(shelter_headland, rect_headland, p.xz, 4., 18.), roof(shelter_approach, rect_approach, p.xz, 8., 4.));
+    } else if (eye.x > 39. && eye.z < 130.) {
+        top = max(roof(shelter_approach, rect_approach, p.xz, 8., 4.),
+            max(roof(shelter_east, rect_east, p.xz, 8., 4.), roof(shelter_suncrest, rect_suncrest, p.xz, 8., 4.)));
     } else {
         top = max(max(roof(shelter_room, rect_room, p.xz, 8., 4.), roof(shelter_approach, rect_approach, p.xz, 8., 4.)),
             max(roof(shelter_cutting, rect_cutting, p.xz, 8., 4.), roof(shelter_station, rect_station, p.xz, 8., 4.)));

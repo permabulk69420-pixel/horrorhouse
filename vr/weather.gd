@@ -33,7 +33,7 @@ const THUNDER := [
     preload("res://vr/audio/weather/thunder_mid.ogg"),
     preload("res://vr/audio/weather/thunder_far.ogg"),
 ]
-const AREAS := ["room", "approach", "cutting", "station", "headland"]
+const AREAS := ["room", "approach", "cutting", "station", "headland", "east", "suncrest"]
 
 enum { OVERCAST, RAINING, THUNDER_STORM }
 
