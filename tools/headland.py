@@ -197,6 +197,8 @@ def ways():
     bare *= np.clip((red + 30) < 90, 0.15, 1)
     out = np.dstack((red, green, bare))
     Image.fromarray(np.uint8(np.clip(np.rint(out), 0, 255))).save("art/ways.png")
+    # vr/steps.gd listens to what is underfoot, one value a metre. Not compressed, so that it can be read.
+    Image.open("art/ways.png").getchannel("R").resize((184, 160), Image.BOX).save("art/footing_coast.png")
     return red
 
 

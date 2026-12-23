@@ -43,7 +43,7 @@ for asset in lib/arm64-v8a/libopenxr_loader.so lib/arm64-v8a/libgodotopenxrvendo
 done
 for resource in brands.jpg bitumen.jpg bitumen_relief.jpg slab.jpg slab_relief.jpg enamel.jpg zinc.jpg shale.jpg \
     shutter.jpg blockwork.jpg verge.ogg ballast.ogg station_light.png approach_light.png cutting_light.png headland_light.png \
-    cliff.jpg cliff_relief.jpg shingle.jpg ripple.png ways.png shore.png headsigns.jpg surf.ogg swell.ogg cave.ogg foghorn.ogg \
+    cliff.jpg cliff_relief.jpg shingle.jpg ripple.png ways.png shore.png footing_coast.png headsigns.jpg surf.ogg swell.ogg cave.ogg foghorn.ogg \
     fieldstone.jpg fieldstone_relief.jpg barnwood.jpg barnwood_relief.jpg gravel.jpg straw.jpg track.jpg oak_bark.jpg trunk.glb kite.wav jackal.wav pump_unlatch.ogg pump_back.ogg pump_forward.ogg pump_lock.ogg land.wav touch.wav twig.png indigo.jpg myrtle.jpg runner.jpg light.png room_light.png LeftHand.glb RightHand.glb visual.glb Rill-04.glb Kestrel-07.glb; do
     grep -Fq "assets/.godot/imported/$resource-" build/contents.txt
 done

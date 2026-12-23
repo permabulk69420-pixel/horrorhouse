@@ -85,9 +85,7 @@ func _coast(at: Vector3) -> int:
     if at.z < 196.:
         return GRASS
     if not ways:
-        ways = preload("res://art/ways.png").get_image()
-        if ways.is_compressed():
-            ways.decompress()
+        ways = preload("res://art/footing_coast.png").get_image()
     var x := clampi(int((at.x + 92.) / 184. * ways.get_width()), 0, ways.get_width() - 1)
     var z := clampi(int((at.z - 196.) / 160. * ways.get_height()), 0, ways.get_height() - 1)
     return GRAVEL if ways.get_pixel(x, z).r > .4 else GRASS
