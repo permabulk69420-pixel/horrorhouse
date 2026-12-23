@@ -6,6 +6,7 @@ from math import atan2, cos, hypot, pi, sin, sqrt
 from pathlib import Path
 from random import Random
 
+import coast
 import geo as g
 from brands import rect
 from grounds import tuft
@@ -314,7 +315,9 @@ def approach():
         sign("fuel", 2.987, 72.865, pi)
         sign("home", -9.39, 74.518, -pi / 2)
         barrier(23.47, 80, -pi / 2)
-        barrier(0, 99.231, pi)
+        # The way south to the sea stays open. These four draws once set its barrier.
+        for i in range(4):
+            u(-0.123, 0.123)
         # An old letterbox marks the turn home.
         with g.local(-3.951, 0, 68.652, -0.144):
             g.box("barnwood", 0, 0.558, 0, 0.125, 1.116, 0.12, wood, True)
@@ -324,24 +327,129 @@ def approach():
             g.box("enamel", 0.236, 1.586, 0.064, 0.044, 0.142, 0.172, orange)
         for i in range(12):
             forest(u(27, 46), u(72, 89), u(11, 23))
-            forest(u(-9, 9), u(107, 126), u(11, 21))
+            # Old overgrowth on the closed road, cleared. The draws keep every other tree in place.
+            u(-9, 9), u(107, 126), u(11, 21)
         for i in range(30):
             forest(u(-71, -31), r.choice([u(42, 71), u(90, 116)]), u(11, 24))
         for i in range(421):
             tuft(u(-68, -11), r.choice([u(73.17, 75.776), u(84.429, 87.341)]), u(0.146, 0.605))
         power_line([(26, 86.36), (8, 86.36), (-20, 86.36), (-49, 86.36), (-71.8, 86.36)])
-        # Storm-damaged fence and a fallen trunk behind the barrier.
-        g.rod("oak_bark", (-6.74, 0.231, 105.4), (7.39, 1.145, 101.8), 0.573, (1.17, 1.16, 1.11), 0.182, 14)
+        # A fallen oak, dragged clear of the road.
+        g.rod("oak_bark", (9.6, 0.42, 116.4), (12.9, 0.86, 103.2), 0.573, (1.17, 1.16, 1.11), 0.182, 14)
+        g.collision((11.2, 0.6, 109.8), (3.4, 1.4, 13.2))
         for j in range(9):
             g.rod(
                 "oak_bark",
-                (j - 4, 0.62 + 0.058 * j, 104.7 - j * 0.27),
-                (j - 5, u(1.6, 3.41), u(102.64, 108)),
+                (12.2 + 0.08 * j, 0.7 + 0.03 * j, 107.6 - j * 0.42),
+                (11.2 + u(-1.3, 3.2), u(1.3, 2.9), 105.2 - j * 0.6 + u(-1.2, 1.2)),
                 0.129,
                 wood,
                 0.022,
                 6,
             )
+    lane_south()
+
+
+def lane_south():
+    """The lane from the crossroads to the headland. It narrows and climbs as the trees give out."""
+    turf = (0.937, 1.041, 0.891)
+    height = lambda x, z: float(coast.ground(x, z))
+    half = lambda z: 3.947 + (3.0 - 3.947) * coast.step(131, 196, z)
+    offsets = [0, 3.4, 6.5, 9.5, 13.5, 19, 26, 35, 46, 60]
+    solid = []
+
+    def at(d, z):
+        side = -1 if d < 0 else 1
+        x = float(coast.lane(z)) + side * (float(half(z)) + abs(d))
+        return x, height(x, z), z
+
+    stops = [130 + 2 * i for i in range(37)]
+    for a, b in zip(stops, stops[1:]):
+        with g.local(name="South%d" % ((a - 130) // 18)):
+            for s in (-1, 1):
+                w = [(float(coast.lane(z)) + s * float(half(z)), z) for z in (a, b)]
+                m = [(float(coast.lane(z)), z) for z in (a, b)]
+                p = [(x, height(x, z) + 0.012, z) for x, z in (m[1], w[1], w[0], m[0])]
+                if s < 0:
+                    p = [p[1], p[0], p[3], p[2]]
+                g.face("bitumen", p, (0.95, 0.97, 0.99), [(q[0] / 5.8, q[2] / 5.8) for q in p], density=0.42)
+                solid.extend((p[0], p[1], p[2], p[0], p[2], p[3]))
+                if a < 172:
+                    e = [(x - s * k, height(x, z) + 0.022, z) for (x, z), k in ((w[1], 0.21), (w[1], 0.1), (w[0], 0.1), (w[0], 0.21))]
+                    if s < 0:
+                        e = [e[1], e[0], e[3], e[2]]
+                    if u(0, 1) > (a - 130) / 60:
+                        g.face("enamel", e, cream, density=0)
+                for d0, d1 in zip(offsets, offsets[1:]):
+                    p = [at(s * d0 or s * 1e-9, b), at(s * d1, b), at(s * d1, a), at(s * d0 or s * 1e-9, a)]
+                    if s < 0:
+                        p = [p[1], p[0], p[3], p[2]]
+                    # Nothing past the cliffs on either hand.
+                    if min(float(coast.inside(q[0], q[2])) for q in p) < 0.5:
+                        continue
+                    g.face("soil", p, turf, [(q[0] / 4.2, q[2] / 4.2) for q in p], density=0.36 if d1 < 14 else 0)
+                    solid.extend((p[0], p[1], p[2], p[0], p[2], p[3]))
+    for z in range(130, 200, 2):
+        for s in (-1, 1):
+            for k in range(8):
+                x, y, w = at(s * u(0.15, 3.4), z + u(0, 2))
+                with g.local(0, y, 0, name="South%d" % ((z - 130) // 18)):
+                    tuft(x, w, u(0.21, 0.68))
+    # The fences run on until the wind has had them.
+    last = {}
+    for z in [112.81, 119, 125.5, 132, 138.5, 145, 151.5, 158, 164.5, 171]:
+        for s in (-1, 1):
+            x = s * 6.81 if z < 126 else float(coast.lane(z)) + s * (float(half(z)) + 2.9)
+            if s in last and not (s == 1 and 144 < z < 153):
+                a, b = last[s], (x, z)
+                y = (height(*a) + height(*b)) / 2
+                with g.local(0, y - 0.03, 0, name="South%d" % max(0, (z - 130) // 18)):
+                    fence(a, b)
+            last[s] = (x, z)
+    # Trees: close at first, then wind-bent and few.
+    for i in range(150):
+        z = 131 + 66 * u(0, 1) ** 1.35
+        s = 1 if i % 2 else -1
+        d = u(5.2, 44)
+        x = float(coast.lane(z)) + s * (float(half(z)) + d)
+        if float(coast.inside(x, z)) < 9 or z > 186 and i % 3:
+            continue
+        with g.local(0, height(x, z) - 0.12, 0, name="South%d" % ((z - 130) // 18)):
+            forest(x, z, u(12, 23) * (1 - 0.42 * float(coast.step(150, 196, z))))
+    for j, (z, s, d) in enumerate([(139.5, -1, 4.9), (156, 1, 5.2), (174, -1, 6.2), (187.5, 1, 7.5)]):
+        x = float(coast.lane(z)) + s * (float(half(z)) + d)
+        with g.local(0, height(x, z) - 0.1, 0, name="OakSouth" + str(j)):
+            forest(x, z, u(11.5, 15.5) - j, j + 3)
+            g.collision((x, 1.42, z), (0.9, 3.56, 0.9))
+    g.collider.append(["Lane", [round(k, 3) for q in solid for k in g.world(q)]])
+    line = [(8, 86.36), (7.2, 112), (float(coast.lane(140)) + 6.3, 140), (float(coast.lane(168)) + 6.0, 168), (float(coast.lane(196)) + 6.4, 196)]
+    poles(line, "South")
+
+
+def poles(points, label, first=1):
+    """An electricity line that follows the ground."""
+    height = lambda x, z: float(coast.ground(x, z)) if z > 126 else 0.0
+    old = None
+    for i, (x, z) in enumerate(points):
+        y = height(x, z)
+        with g.local(x, y, z, name="%sLine%d" % (label, i // 2)):
+            if i >= first:
+                g.rod("barnwood", (0, 0, 0), (0, 8.4, 0), 0.165, wood, 0.108, 10)
+                g.collision((0, 4.2, 0), (0.302, 8.4, 0.302))
+                g.box("barnwood", 0, 7.75, 0, 2.6, 0.165, 0.165, wood, density=0)
+                for s in (-1, 1):
+                    g.beam("steel", (0, 6.75, 0), (s * 0.95, 7.7, 0), 0.05, 0.05, rust)
+                    g.turned("ivory", s * 1.12, 7.82, 0, [(0, 0.075), (0.18, 0.06), (0.24, 0.1), (0.33, 0.06)], cream, 7)
+            if old:
+                ox, oy, oz = old
+                for s in (-1, 1):
+
+                    def wire(t):
+                        return (ox - x) * t + s * 1.12, 8.13 + (oy - y) * t - 1.05 * sin(pi * t), (oz - z) * t
+
+                    for k in range(8):
+                        g.rod("enamel", wire(k / 8), wire((k + 1) / 8), 0.02, tar, sides=4, caps=False)
+        old = (x, y, z)
 
 
 # Hermite tangents keep the lane and verge continuous across each bend.

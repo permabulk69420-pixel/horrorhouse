@@ -31,6 +31,8 @@ static func surface(color: Texture2D, normal: Texture2D, finish: Texture2D, skin
     material.set_shader_parameter("approach", preload("approach_light.png"))
     material.set_shader_parameter("cutting", preload("cutting_light.png"))
     material.set_shader_parameter("station", preload("station_light.png"))
+    material.set_shader_parameter("headland", preload("headland_light.png"))
+    material.set_shader_parameter("headland_day", preload("headland_day.png"))
     material.set_shader_parameter("rooms_day", preload("room_day.png"))
     material.set_shader_parameter("approach_day", preload("approach_day.png"))
     material.set_shader_parameter("cutting_day", preload("cutting_day.png"))

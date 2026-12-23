@@ -17,6 +17,12 @@ halos = []
 # Shelves and tops where things to find can lie: see spots.py.
 shelves = []
 hinges = {}
+# Triangles for ground that boxes cannot follow: see pack.gd.
+collider = []
+# Ground lit by a map laid over it from above, for faces with density PLAN: a dict of the
+# corner x, z, the texel size and the arrays of points and normals.
+plan = {}
+PLAN = -1
 # Hinged zones that the player can swing: opening sign, knob, widest swing and lock.
 swings = {}
 zone = "Grounds"

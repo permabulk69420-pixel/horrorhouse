@@ -17,9 +17,17 @@ var travel := Vector3.ZERO
 var sprinting := false
 var sprint_grace := 0.
 var spawn: Transform3D
+# Off the end of the jetty or the cliff at Morrow Head: the sea closes over you, and you come
+# to on the beach, badly hurt.
+const SEA := -13.1
+const WASHED_UP := Vector3(-40.5, -11.4, 279.5)
+const HARD_LANDING := 9.
+@onready var vitals: Node = $Origin/Head/Vitals
+var falling := 0.
 
 func _ready() -> void:
     spawn = transform
+    vitals.down.connect(_wash_up)
     if DisplayServer.get_name() != "headless" and not "--script" in OS.get_cmdline_args():
         for source in [%Music, %Timbers, %Hearth, %Escapement]:
             source.play()
@@ -90,8 +98,28 @@ func walk(move: Vector2, turn: float, delta: float) -> void:
     var vert := velocity.y
     velocity = travel + offset / delta
     velocity.y = minf(0.,vert) - 12.0 * delta
+    falling = maxf(falling, -velocity.y)
     move_and_slide()
-    if position.y < -4.:
+    var coast := position.z > 196. and position.x > -110.
+    if is_on_floor():
+        if falling > HARD_LANDING and coast:
+            vitals.hurt((falling - HARD_LANDING) * 12.)
+        falling = 0.
+    if coast and position.y < SEA - 1.15:
+        velocity = Vector3(0., -.6, 0.)
+        travel = Vector3.ZERO
+        falling = 0.
+        if not vitals.is_down():
+            vitals.hurt(vitals.MAX)
+    elif position.y < -4. and not coast:
         transform = spawn
         velocity = Vector3.ZERO
         travel = Vector3.ZERO
+
+## The view is black. Only the coast moves you: anywhere else you get up where you fell.
+func _wash_up() -> void:
+    if position.z > 196. and position.x > -110. and position.y < 1.5:
+        position = WASHED_UP
+        velocity = Vector3.ZERO
+        travel = Vector3.ZERO
+        falling = 0.

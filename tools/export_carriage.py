@@ -73,6 +73,6 @@ for collection in bpy.context.scene.collection.children:
         if inst.is_instance and inst.parent and inst.parent.original.name in instancers:
             emit(bundle, inst.object, offset @ inst.matrix_world.copy())
 
-name = {"Rook": "station", "Wardrobes": "wardrobes"}.get(Path(bpy.data.filepath).stem, "carriage")
+name = {"Rook": "station", "Wardrobes": "wardrobes", "Light": "light", "Cove": "cove"}.get(Path(bpy.data.filepath).stem, "carriage")
 print(name, [(key, len(batch["faces"])) for key, batch in out.items()])
 Path(f"tools/cache/{name}.json").write_text(json.dumps(out, separators=(",", ":")))

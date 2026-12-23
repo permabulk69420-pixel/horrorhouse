@@ -67,11 +67,16 @@ func _process(_delta: float) -> void:
     # The route only folds in Z. Gate, junction and station streaming thresholds
     # include a buffer beyond the 95 m camera range and 20 m of hysteresis.
     var west := -p.x
-    _area(&"estate", west < (191. if loaded.has(&"estate") else 171.), west < 62.)
-    _area(&"approach", west < (205. if loaded.has(&"approach") else 185.), west < 88.)
+    # Past the crossroads the lane runs south to Morrow Head, out of sight of all the rest.
+    var south := p.z if west < 72. + maxf(0., p.z - 180.) else 0.
+    _area(&"estate", west < (191. if loaded.has(&"estate") else 171.) and south < (166. if loaded.has(&"estate") else 148.),
+        west < 62. and south < 62.)
+    _area(&"approach", west < (205. if loaded.has(&"approach") else 185.) and south < (318. if loaded.has(&"approach") else 300.),
+        west < 88. and south < 206.)
     var exit := p.z > (17. if loaded.has(&"cutting") else 32.) or west > 53.
-    _area(&"cutting", exit, west > 57.)
-    _area(&"station", west > (218. if loaded.has(&"station") else 238.), west > 340.)
+    _area(&"cutting", exit and south < (196. if loaded.has(&"cutting") else 180.), west > 57. and south < 100.)
+    _area(&"station", west > (218. if loaded.has(&"station") else 238.) and south < 100., west > 340. and south < 100.)
+    _area(&"headland", south > (84. if loaded.has(&"headland") else 98.), south > 190.)
     # Park unattended props before their support surface leaves the world.
     for item: RigidBody3D in get_tree().get_nodes_in_group(&"loose"):
         var far := p.distance_squared_to(item.global_position) > 80.*80.

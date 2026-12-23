@@ -60,3 +60,7 @@ gloom={
 "type": "float",
 "value": 0.0
 }
+beacon={
+"type": "vec4",
+"value": Vector4(1, 0, 0, 0)
+}

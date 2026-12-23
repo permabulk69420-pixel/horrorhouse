@@ -38,6 +38,8 @@ source = dict(
     steel="rusty_metal_02",
     tile="worn_tile_floor",
     ivory="grey_plaster",
+    cliff="cliff_side",
+    shingle="ganges_river_pebbles",
 )
 cache = Path("tools/cache")
 cache.mkdir(exist_ok=True)
@@ -60,7 +62,7 @@ def process(item):
         fetch("https://api.polyhaven.com/files/" + asset, cache / (asset + ".json")).read_text()
     )
 
-    relief = name in ("fieldstone", "barnwood", "bitumen", "slab")
+    relief = name in ("fieldstone", "barnwood", "bitumen", "slab", "cliff")
 
     def channel(k):
         large = name == "oak_bark" or relief
@@ -79,6 +81,10 @@ def process(item):
     color = img * shade[:, :, None]
     if name == "enamel":
         color = np.repeat(color.mean(axis=2, keepdims=True), 3, axis=2) * 1.41
+    if name == "cliff":
+        # The scan is red sandstone. The point is grey, with a little warmth left in it.
+        grey = img.mean(axis=2, keepdims=True)
+        img = (grey + (img - grey) * 0.16) * (1.03, 1.0, 0.96) * 1.12
     if relief:
         # Two-channel OpenGL tangent normal and linear roughness. Keep the
         # ambient occlusion in the colour map for the baked night lighting.

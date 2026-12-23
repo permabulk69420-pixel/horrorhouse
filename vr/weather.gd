@@ -33,7 +33,7 @@ const THUNDER := [
     preload("res://vr/audio/weather/thunder_mid.ogg"),
     preload("res://vr/audio/weather/thunder_far.ogg"),
 ]
-const AREAS := ["room", "approach", "cutting", "station"]
+const AREAS := ["room", "approach", "cutting", "station", "headland"]
 
 enum { OVERCAST, RAINING, THUNDER_STORM }
 
@@ -62,6 +62,8 @@ var rain_in := AudioStreamPlayer.new()
 var thunder: Array[AudioStreamPlayer] = []
 var roofs: Array[Image] = []
 var rects: Array[Vector4] = []
+# Height codes in the shelter maps: steps to the metre and how far below zero they start.
+var codes: Array[Vector2] = []
 
 # Lightning: when the next one strikes, and the pulses of the current one.
 var next_strike := 8.
@@ -84,15 +86,18 @@ func _ready() -> void:
     for area in AREAS:
         var rect := Vector4.ZERO
         var image: Image = null
+        var code := Vector2(8., 4.)
         var info := load("res://vr/%s_shelter.json" % area) as JSON
         var map := load("res://vr/%s_shelter.png" % area) as Texture2D
         if info and map:
             var data: Dictionary = info.data
             rect = Vector4(data.x, data.z, data.width * data.step, data.depth * data.step)
+            code = Vector2(data.get("scale", 8.), data.get("base", 4.))
             image = map.get_image()
             rain_paint.set_shader_parameter("shelter_" + area, map)
             rain_paint.set_shader_parameter("rect_" + area, rect)
         rects.append(rect)
+        codes.append(code)
         roofs.append(image)
     for player in [rain_out, rain_in]:
         player.volume_db = -80.
@@ -172,7 +177,7 @@ func roof_over(point: Vector3) -> float:
             continue
         var code := image.get_pixel(int(u * image.get_width()), int(v * image.get_height())).r * 255.
         if code >= .5:
-            return code / 8. - 4.
+            return code / codes[i].x - codes[i].y
     return -INF
 
 

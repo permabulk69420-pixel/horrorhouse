@@ -16,6 +16,8 @@ SIZE = 4096
 DENSITY = int(os.getenv("DENSITY", 24))
 quality = int(os.getenv("QUALITY", 10))
 start = time.time()
+# These carry their own light, or make it up in their shaders.
+UNLIT = ("glow", "glass", "pane", "twig", "electric", "fault", "sea")
 
 
 def log(*s):
@@ -48,7 +50,9 @@ class Field(ctypes.Structure):
 def probe_grid(district):
     """Sample points 0.5 m apart indoors and 1 m along the road, Y slowest and X fastest."""
     if district == "approach":
-        y, z, x = np.mgrid[-1:3, 28:136, -74:50] * 2
+        y, z, x = np.mgrid[-1:7, 28:206, -74:50] * 2
+    elif district == "headland":
+        y, z, x = np.mgrid[-15:13, 200:350, -80:62] * 2
     elif district == "cutting":
         y, z, x = np.mgrid[-1:3, 50:230, -356:-70] * 2
     elif district == "station":
@@ -121,11 +125,13 @@ def shelter(roofs, district):
         len(pts), pts.ctypes.data_as(ctypes.c_void_p), nx, nz, ctypes.c_float(low[0]), ctypes.c_float(low[1]),
         ctypes.c_float(step), height.ctypes.data_as(ctypes.c_void_p),
     )
-    code = np.where(height < -100, 0, np.clip(np.rint((height + 4) * 8), 1, 255)).astype(np.uint8)
+    # The headland runs from the beach to the lantern, more than the usual code can hold.
+    base, scale = (18, 4) if district == "headland" else (4, 8)
+    code = np.where(height < -100, 0, np.clip(np.rint((height + base) * scale), 1, 255)).astype(np.uint8)
     name = "room" if district == "estate" else district
     Image.fromarray(code).save(f"vr/{name}_shelter.png")
     with open(f"vr/{name}_shelter.json", "w") as file:
-        json.dump(dict(x=float(low[0]), z=float(low[1]), step=step, width=nx, depth=nz), file)
+        json.dump(dict(x=float(low[0]), z=float(low[1]), step=step, width=nx, depth=nz, base=base, scale=scale), file)
     log("shelter", nx, "x", nz, "cells of", step, "m")
 
 
@@ -162,7 +168,13 @@ def write(probes_only=False, district="estate", size=SIZE, density_scale=DENSITY
                 if details and index not in details:
                     distant.extend(indices[-(6 if len(points) == 4 else 3) :])
                 use = False
-                if len(points) == 4 and density and mat not in ("glow", "glass", "pane", "twig", "electric", "fault"):
+                if density == g.PLAN:
+                    # Lit by the map laid over the ground, filled in below.
+                    for p, n, tex in zip(points, norms, uv):
+                        verts.append((*p, *n, *tex, p[0], p[2], *tint, 2.0, *tint))
+                        count += 1
+                    continue
+                if len(points) == 4 and density and mat not in UNLIT:
                     w, h = sample(points, norms)
                     if w * h > 0.128 and min(w, h) > 0.095:
                         a, b = (max(2, ceil(k * density_scale * density)) for k in (w, h))
@@ -171,7 +183,7 @@ def write(probes_only=False, district="estate", size=SIZE, density_scale=DENSITY
                 center = mul(tuple(map(sum, zip(*points))), 1 / len(points))
                 for p, n, tex in zip(points, norms, uv):
                     verts.append((*p, *n, *tex, 0.0, 0.0, *tint, 1.0 if use else 0.0, *tint))
-                    if not use and mat not in ("glow", "glass", "pane", "twig", "electric", "fault"):
+                    if not use and mat not in UNLIT:
                         samples.append((*add(p, mul(sub(center, p), 0.016)), *n))
                         references.append(count)
                     count += 1
@@ -227,6 +239,15 @@ def write(probes_only=False, district="estate", size=SIZE, density_scale=DENSITY
     del samples, references
     pixels = np.zeros((size, size, 6), np.float32)
     x = y = row = 0
+    if g.plan:
+        # The ground map goes in the corner. Its faces carry world x, z until now.
+        h, w = g.plan["points"].shape[:2]
+        pixels[:h, :w, :3], pixels[:h, :w, 3:] = g.plan["points"], g.plan["normals"]
+        flat = data[:, 13] > 1.5
+        for k, (corner, across) in enumerate(((g.plan["x"], w), (g.plan["z"], h))):
+            data[flat, 8 + k] = np.clip((data[flat, 8 + k] - corner) / g.plan["step"], 0.5, across - 0.5) / size
+        data[flat, 13] = 1.0
+        y = h + 2
     for w, h, points, n, i in sorted(charts, key=lambda c: -c[1]):
         if x + w > size:
             y += row
@@ -267,7 +288,7 @@ def write(probes_only=False, district="estate", size=SIZE, density_scale=DENSITY
             file.write(struct.pack("<I", len(raw)))
             file.write(raw)
 
-        meta(dict(bodies=g.bodies, hinges=g.hinges, swings=g.swings, materials=g.materials, halos=g.halos))
+        meta(dict(bodies=g.bodies, collider=g.collider, hinges=g.hinges, swings=g.swings, materials=g.materials, halos=g.halos))
         i = 0
         for zone, mat, n, ids, lod in surfaces:
             v = data[i : i + n]
@@ -285,6 +306,7 @@ def write(probes_only=False, district="estate", size=SIZE, density_scale=DENSITY
                 "ivory",
                 "paint",
                 "cloth",
+                "headland",
             ):
                 # Position, normal, both UV sets, lightmap flag. Vertices that
                 # coincide on a smooth profile have the same base tint.

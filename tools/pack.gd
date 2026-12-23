@@ -60,6 +60,21 @@ func material(key):
         m.set_shader_parameter("dust",load("res://art/cloud.jpg"))
         surfaces[key] = m
         return m
+    if key == "headland":
+        m.shader = load("res://headland.gdshader")
+        for pair in [["turf","soil"],["gravel","gravel"],["rock","cliff"],["relief","cliff_relief"],["shingle","shingle"]]:
+            m.set_shader_parameter(pair[0],load("res://art/"+pair[1]+".jpg"))
+        m.set_shader_parameter("ways",load("res://art/ways.png"))
+        m.set_shader_parameter("irradiance",load("res://art/"+lightmap+".png"))
+        m.set_shader_parameter("irradiance_day",load("res://art/"+lightmap+"_day.png"))
+        surfaces[key] = m
+        return m
+    if key == "sea":
+        m.shader = load("res://sea.gdshader")
+        m.set_shader_parameter("ripple",load("res://art/ripple.png"))
+        m.set_shader_parameter("shore",load("res://art/shore.png"))
+        surfaces[key] = m
+        return m
     if key in ["electric","fault"]:
         m.shader = load("res://tube.gdshader")
         m.set_shader_parameter("surface",load("res://art/brands.jpg"))
@@ -177,6 +192,17 @@ func _initialize():
             box.shape = BoxShape3D.new()
             box.shape.size = vec(shape[1])
             box.transform = zone.transform.affine_inverse() * Transform3D(Basis.from_euler(Vector3(shape[3],shape[2],0.0)),vec(shape[0]))
+    for ground in meta.get("collider", []):
+        # Ground that boxes cannot follow.
+        var body = child(estate, StaticBody3D.new(), ground[0] + "Solid")
+        var hull = child(body, CollisionShape3D.new(), "Mesh")
+        var points := PackedVector3Array()
+        var flat := PackedFloat32Array(ground[1])
+        points.resize(flat.size() / 3)
+        for i in points.size():
+            points[i] = Vector3(flat[i*3], flat[i*3+1], flat[i*3+2])
+        hull.shape = ConcavePolygonShape3D.new()
+        hull.shape.set_faces(points)
     var halos = child(estate,MeshInstance3D.new(),"Halos")
     var st = SurfaceTool.new()
     st.begin(Mesh.PRIMITIVE_TRIANGLES)

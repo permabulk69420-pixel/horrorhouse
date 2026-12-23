@@ -9,6 +9,39 @@ uniform float storm = 0.;
 uniform vec2 drift = vec2(0.);
 // Direction of the bolt across the sky (radians), its tile, and how bright it is now.
 uniform vec3 bolt = vec3(0., 0., 0.);
+// The lighthouse south of the crossroads: which way it points, then its power and height.
+global uniform vec4 beacon;
+
+// A beam seen from a long way off lies along the great circle from the lamp to wherever on
+// the horizon it points. It fades as it goes out, and hands over to vr/beacon.gd close by.
+vec3 lighthouse(vec3 dir, vec3 eye) {
+    vec3 to = vec3(13., beacon.w, 322.) - eye;
+    float away = length(to);
+    float far = smoothstep(62., 100., away) * (1. - smoothstep(330., 460., away));
+    if (far <= 0. || beacon.z <= 0. || dir.y < -.03) {
+        return vec3(0.);
+    }
+    vec3 lamp = to / away;
+    float sum = 0.;
+    for (int i = 0; i < 2; i++) {
+        vec3 out_ = vec3(beacon.x, 0., beacon.y) * (i == 0 ? 1. : -1.);
+        vec3 plane = cross(lamp, out_);
+        float size = max(length(plane), .001);
+        plane /= size;
+        float off = abs(dot(dir, plane));
+        float from = dot(cross(lamp, dir), plane);
+        float left = dot(cross(dir, out_), plane);
+        float along = acos(clamp(dot(lamp, dir), -1., 1.));
+        // Overhead the beam is only its own height away, so it looks wider there.
+        float width = .010 + .075 * smoothstep(.1, 1.4, along);
+        sum += exp(-off * off / (width * width)) * smoothstep(0., .04, from) * smoothstep(0., .12, left)
+            * (.35 + .65 * exp(-along * 1.6));
+    }
+    float toward = pow(abs(dot(normalize(lamp.xz), beacon.xy)), 220.);
+    float spot = distance(dir, lamp);
+    sum = sum * .5 + (.0022 / (spot * spot + .0022)) * (.35 + 2.4 * toward) + toward * .5 * exp(-spot * 5.);
+    return vec3(1., .86, .62) * sum * far * .13 * (1. + .6 * storm) * (1. - .93 * day_amount());
+}
 
 void sky(){
     vec3 dir=EYEDIR;
@@ -44,5 +77,6 @@ void sky(){
             col += shape.rgb*shape.a*bolt.z*1.6*smoothstep(0.,.07,at.y);
         }
     }
+    col += lighthouse(dir, POSITION);
     COLOR = col * exposure;
 }
