@@ -2,7 +2,6 @@ extends SceneTree
 ## Working the guns with two hands, driven through synthetic controllers: Jackal fires with a
 ## hand resting on its pump, wants a whole stroke between shots and spreads less when it is
 ## steadied, its pellets add up on the zombie, and Kite's slide is thrown back and comes home.
-const Zombie := preload("res://vr/zombie.gd")
 const Body := preload("res://vr/body.gd")
 const GRIP := Transform3D(Basis.IDENTITY, Vector3(.16, 1.32, -.3))
 var failed := false
@@ -60,7 +59,8 @@ func test():
     root.add_child(world)
     player = world.get_node("Walker")
     player.set_physics_process(false)
-    world.get_node("Horde").process_mode = Node.PROCESS_MODE_DISABLED
+    var horde = world.get_node("Horde")
+    horde.process_mode = Node.PROCESS_MODE_DISABLED
     rig = player.get_node("Origin/Hands")
     rig.prepare()
     player.get_node("Origin/Head").position = Vector3(0., 1.64, 0.)
@@ -151,7 +151,7 @@ func test():
     wall.free()
 
     # Pellets on the zombie.
-    var zombie := Zombie.new()
+    var zombie = horde.Zombie.new()
     root.add_child(zombie)
     zombie.global_position = Vector3(0., 40., 0.)
     for i in 4:
@@ -163,4 +163,6 @@ func test():
     zombie.shot([chest, chest, chest, chest, chest], Vector3.FORWARD, 1, 7)
     check(is_equal_approx(zombie.health, 30.) and zombie.state == zombie.DOWN, "five of seven put it down",
         "Five more left it at %.0f, state %d" % [zombie.health, zombie.state])
+    for tracker in trackers:
+        XRServer.remove_tracker(tracker)
     quit(1 if failed else 0)

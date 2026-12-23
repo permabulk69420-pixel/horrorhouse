@@ -154,6 +154,8 @@ func yard_checks():
             step_input()
         check(not large.needs_cycle and not large.at_end, "One-handed alternate")
         if side == 1:
+            # Carry samples one grip pose per rendered frame, even under SpaceWarp.
+            await physics_frame
             track(side,Transform3D(Basis.IDENTITY,Vector3(-.95,1.32,-.12)))
             step_input()
             trackers[side].set_input(&"grip",0.)

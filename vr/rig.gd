@@ -108,8 +108,8 @@ var feed_wait := 0.
 var parts: Array[Array] = []
 var in_pouch: Array[Node3D] = []
 var wrapping := 0.
-var cloth := AudioStreamPlayer3D.new()
-var rattle := AudioStreamPlayer3D.new()
+var cloth: AudioStreamPlayer3D
+var rattle: AudioStreamPlayer3D
 var near: Array[int] = [NOWHERE, NOWHERE]
 
 func _ready() -> void:
@@ -175,9 +175,11 @@ func prepare() -> void:
         for part: Node3D in parts[i]:
             part.hide()
             hands[i].add_child(part)
+    cloth = AudioStreamPlayer3D.new()
     cloth.stream = WRAP
     cloth.volume_db = -8.
     add_child(cloth)
+    rattle = AudioStreamPlayer3D.new()
     rattle.stream = Pickup.FEED[1]
     rattle.volume_db = -10.
     add_child(rattle)

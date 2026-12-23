@@ -43,7 +43,7 @@ var loaded := 0
 # Where the pump is in its stroke, and where it shows. It springs home when it locks.
 var stroke := 0.
 var shown := 0.
-var works := AudioStreamPlayer3D.new()
+var works: AudioStreamPlayer3D
 var breech: MeshInstance3D
 var thrown := 0.
 
@@ -65,6 +65,7 @@ func _ready() -> void:
         slider.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
         travel = display.get_node("Travel").position
         contact.reparent(slider, true)
+        works = AudioStreamPlayer3D.new()
         works.volume_db = -5.
         works.max_distance = 20.
         works.max_polyphony = 2

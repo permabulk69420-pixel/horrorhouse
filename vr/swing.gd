@@ -101,7 +101,8 @@ func _turn(to: float, delta: float) -> void:
 func _play(stream: AudioStream, pitch: float) -> void:
     voice.stream = stream
     voice.pitch_scale = pitch
-    voice.play()
+    if DisplayServer.get_name() != "headless":
+        voice.play()
 
 func _physics_process(delta: float) -> void:
     strain_cool -= delta

@@ -1,7 +1,7 @@
 extends Node3D
 ## The player's footsteps. tools/footing.py maps what the estate is floored with: boards,
 ## tile and stone, rugs and barn straw, plus the gravel paths across the grass. Beyond
-## the estate, the road out and Rook Fuel are hard ground.
+## the estate, roads and paved areas are hard ground.
 
 const FOOTING := preload("res://art/footing.png")
 const SPAN := 108.
@@ -121,4 +121,5 @@ func _step(at: Vector3, speed: float) -> void:
     voice.stream = stream
     voice.pitch_scale = randf_range(.93, 1.07)
     voice.volume_db = LEVEL_DB[kind] + lerpf(-6., 3., clampf((speed - .3) / 5.5, 0., 1.))
-    voice.play()
+    if DisplayServer.get_name() != "headless":
+        voice.play()
