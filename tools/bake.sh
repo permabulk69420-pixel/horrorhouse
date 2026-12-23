@@ -7,7 +7,9 @@ blender --background --factory-startup --python-exit-code 1 --python tools/works
 blender --background --disable-autoexec art_source/Oaks.blend --python-exit-code 1 --python tools/export_trees.py
 blender --background --disable-autoexec art_source/CarriageHouse.blend --python-exit-code 1 --python tools/export_carriage.py
 blender --background --factory-startup --python-exit-code 1 --python tools/lighthouse.py
+blender --background --disable-autoexec art_source/Light.blend --python-exit-code 1 --python tools/export_carriage.py
 blender --background --factory-startup --python-exit-code 1 --python tools/cove.py
+blender --background --disable-autoexec art_source/Cove.blend --python-exit-code 1 --python tools/export_carriage.py
 python3 tools/ripples.py
 python3 tools/shore_sounds.py
 python3 tools/brands.py
